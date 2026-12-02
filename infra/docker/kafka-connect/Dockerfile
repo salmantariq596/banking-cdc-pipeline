@@ -12,10 +12,23 @@ ARG DEBEZIUM_SHA256=4d2f78192067ba605ae612117e9cb77f780008f3bf34a0882ab4d818f6b7
 # pipefail: a failed step inside a pipe must fail the build.
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 
-RUN set -eux; \
-    wget -q -O /tmp/debezium-sqlserver.tar.gz \
-      "https://repo1.maven.org/maven2/io/debezium/debezium-connector-sqlserver/${DEBEZIUM_VERSION}/debezium-connector-sqlserver-${DEBEZIUM_VERSION}-plugin.tar.gz"; \
-    echo "${DEBEZIUM_SHA256}  /tmp/debezium-sqlserver.tar.gz" | sha256sum -c -; \
+# Maven Central occasionally drops a connection. Retry up to 5 times with backoff; the checksum
+# is re-verified on every attempt, so a truncated or corrupted download is retried as well.
+RUN set -eu; \
+    url="https://repo1.maven.org/maven2/io/debezium/debezium-connector-sqlserver/${DEBEZIUM_VERSION}/debezium-connector-sqlserver-${DEBEZIUM_VERSION}-plugin.tar.gz"; \
+    file=/tmp/debezium-sqlserver.tar.gz; \
+    max_attempts=5; \
+    attempt=1; \
+    until wget -T 60 -O "$file" "$url" && echo "${DEBEZIUM_SHA256}  $file" | sha256sum -c -; do \
+      if [ "$attempt" -ge "$max_attempts" ]; then \
+        echo "Debezium download failed after $max_attempts attempts" >&2; \
+        exit 1; \
+      fi; \
+      echo "Download attempt $attempt failed; retrying in $((attempt * 5))s" >&2; \
+      rm -f "$file"; \
+      sleep $((attempt * 5)); \
+      attempt=$((attempt + 1)); \
+    done; \
     mkdir -p /opt/connectors; \
     tar -xzf /tmp/debezium-sqlserver.tar.gz -C /opt/connectors; \
     rm -f /tmp/debezium-sqlserver.tar.gz
