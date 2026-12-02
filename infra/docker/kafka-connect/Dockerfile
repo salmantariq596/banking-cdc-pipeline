@@ -5,6 +5,9 @@ FROM confluentinc/cp-kafka-connect:8.4.1
 ARG DEBEZIUM_VERSION=3.7.1.Final
 ARG DEBEZIUM_SHA256=4d2f78192067ba605ae612117e9cb77f780008f3bf34a0882ab4d818f6b73a05
 
+# pipefail: a failed step inside a pipe must fail the build.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 USER root
 RUN set -eux; \
     mkdir -p /opt/connectors; \
