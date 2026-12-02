@@ -22,7 +22,8 @@ NAME="main-protection"
 GITHUB_ACTIONS_APP_ID=15368   # checks produced by GitHub Actions workflows
 CODERABBIT_APP_ID=347564      # checks produced by the CodeRabbit GitHub App
 
-EXISTING_ID="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$NAME\") | .id" || true)"
+# No "|| true": a repo without rulesets returns [] successfully; any error must stop the script.
+EXISTING_ID="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$NAME\") | .id")"
 if [[ -n "$EXISTING_ID" ]]; then
   current() { gh api "repos/$REPO/rulesets/$EXISTING_ID" --jq "$1"; }
   APPROVALS="${APPROVALS:-$(current '.rules[] | select(.type=="pull_request") | .parameters.required_approving_review_count')}"
@@ -32,7 +33,17 @@ APPROVALS="${APPROVALS:-0}"
 CODE_OWNERS="${CODE_OWNERS:-false}"
 CODERABBIT="${CODERABBIT:-true}"
 
-AI_ENABLED="$(gh variable get AI_REVIEW_ENABLED --repo "$REPO" 2>/dev/null || echo false)"
+# Only a confirmed "not found" means disabled; any other lookup error aborts before the ruleset
+# is touched, so a transient API failure can never silently drop an enabled gate.
+if LOOKUP="$(gh api "repos/$REPO/actions/variables/AI_REVIEW_ENABLED" --jq .value 2>&1)"; then
+  AI_ENABLED="$LOOKUP"
+elif grep -q "HTTP 404" <<<"$LOOKUP"; then
+  AI_ENABLED="false"
+else
+  echo "Could not read the AI_REVIEW_ENABLED variable; ruleset left unchanged." >&2
+  echo "$LOOKUP" >&2
+  exit 1
+fi
 AI_GATE="${AI_GATE:-$AI_ENABLED}"
 if [[ "$AI_GATE" == "true" && "$AI_ENABLED" != "true" ]]; then
   echo "Refusing: AI_GATE=true but the repository variable AI_REVIEW_ENABLED is not 'true'." >&2
