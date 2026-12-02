@@ -2,6 +2,9 @@
 # Works in Git Bash on Windows and on Linux/macOS. Recipes are tab-indented.
 
 SHELL := bash
+# Git Bash (MSYS) rewrites Unix-style paths in arguments, e.g. /scripts/db/x.sh becomes
+# C:/Program Files/Git/scripts/db/x.sh, which breaks `docker compose exec`. No effect elsewhere.
+export MSYS_NO_PATHCONV := 1
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
