@@ -32,11 +32,12 @@ flowchart LR
 | Ignore style preferences | `tone_instructions` and `path_instructions` | Prompt "What you must NOT report" |
 | Inline comments you confirm before merging | Ruleset: require conversation resolution | Same |
 | Flag auth, payments, data deletion | CodeRabbit is instructed to call these out | Deterministic `sensitive:*` labels plus required `ai-review:human-verified` |
-| PR cannot merge until review passes | Unresolved comments block the merge; CodeRabbit requests changes | `ai-review-gate` required check that fails closed |
+| PR cannot merge until review passes | The `CodeRabbit` check must finish (the review exists) and every comment must be resolved | `ai-review-gate` fails on critical/high findings, fails closed |
 
-Limit of free mode: CodeRabbit is a GitHub App, and GitHub does not count app reviews toward
-required approvals, so CodeRabbit cannot be a hard pass/fail check. Conversation resolution is
-the enforcement: nothing merges while one of its comments is open.
+Limit of free mode: CodeRabbit's check turns green when its review is complete, not when the
+code is clean, and GitHub does not count app reviews toward required approvals. The enforcement
+is the pair of rules: the `CodeRabbit` check is required (so the review must exist) and every
+conversation must be resolved (so you must answer every finding).
 
 ## One-time setup (free mode)
 
@@ -66,9 +67,10 @@ APPROVALS=0 scripts/github/apply-ruleset.sh                    # solo maintainer
 APPROVALS=1 CODE_OWNERS=true scripts/github/apply-ruleset.sh   # once you have a second reviewer
 ```
 
-The ruleset on `main` blocks deletion and force-push, requires a PR, requires `ci-gate`, requires
-branches to be up to date, requires **every review conversation to be resolved**, and allows only
-squash merges.
+The ruleset on `main` blocks deletion and force-push, requires a PR, requires the `ci-gate` and
+`CodeRabbit` checks (each pinned to the app that produces it), requires branches to be up to
+date, requires **every review conversation to be resolved**, and allows only squash merges.
+Re-running the script keeps existing approval and code-owner settings unless you pass new ones.
 
 > Why `APPROVALS=0` when you are alone: GitHub never lets an author approve their own PR, so
 > requiring one approval would block every merge.
@@ -87,7 +89,9 @@ Settings → Code security: enable **Dependabot alerts**, **Dependabot security 
      the conversation.
 3. If the PR touches auth, permissions, money movement, data deletion, migrations, crypto/PII or
    CI/CD, read those changes yourself; the PR template checklist asks you to tick them.
-4. Merge (squash) once `ci-gate` is green and every conversation is resolved.
+4. Merge (squash) once `ci-gate` and `CodeRabbit` are green and every conversation is resolved.
+   If the `CodeRabbit` check never appears (for example the PR was opened as a draft), comment
+   `@coderabbitai review`.
 
 Useful CodeRabbit commands in a PR comment: `@coderabbitai review` (re-review),
 `@coderabbitai full review` (from scratch), `@coderabbitai resolve` (resolve its comments after
@@ -104,11 +108,16 @@ you have addressed them), `@coderabbitai pause` / `resume`.
    gh variable set AI_REVIEW_EFFORT --body high              # optional
    ```
 
-2. Open any PR so the `ai-review-gate` check runs once, then make it required:
+2. Make it required. The script reads `AI_REVIEW_ENABLED`, keeps your existing approval and
+   code-owner settings, and refuses to require the gate while the workflow is disabled:
 
    ```bash
-   APPROVALS=0 AI_GATE=true scripts/github/apply-ruleset.sh
+   scripts/github/apply-ruleset.sh
    ```
+
+   PRs opened before you enabled the gate carry a *skipped* `ai-review-gate` check, and GitHub
+   treats skipped as passing. The script lists open PRs; push a commit to each (or close and
+   reopen it) so the review actually runs.
 
 3. Daily use with the gate: blocking (critical/high) findings fail the check. Fix and push, or
    reply to each comment and add `ai-review:override` as a maintainer. PRs with `sensitive:*`

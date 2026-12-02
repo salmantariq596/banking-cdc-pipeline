@@ -1,22 +1,49 @@
 #!/usr/bin/env bash
 # Create or update the "main-protection" ruleset on the default branch.
 #
-# Usage: APPROVALS=0 AI_GATE=false scripts/github/apply-ruleset.sh [owner/repo]
-#   APPROVALS=0 for a solo maintainer (GitHub does not let you approve your own PR).
-#   APPROVALS=1+ once there is a second reviewer; also set CODE_OWNERS=true.
-#   AI_GATE=true also requires the paid Claude review gate (needs the ANTHROPIC_API_KEY
-#   secret and the AI_REVIEW_ENABLED=true repository variable). Default: CodeRabbit (free)
-#   reviews, and conversation resolution makes you answer every comment before merging.
+# Usage: scripts/github/apply-ruleset.sh [owner/repo]
+#
+# Settings (environment variables). When the ruleset already exists, unset values are kept from
+# it, so re-applying never silently drops a requirement:
+#   APPROVALS    required approving reviews. 0 for a solo maintainer (GitHub never lets an
+#                author approve their own PR); 1+ once there is a second reviewer.
+#   CODE_OWNERS  true to require code-owner review (use with APPROVALS>=1).
+#   CODERABBIT   true (default) to require the CodeRabbit check, so a PR cannot merge before
+#                CodeRabbit has finished reviewing it.
+#   AI_GATE      true to require the paid Claude gate (ai-review-gate). Defaults to the
+#                repository variable AI_REVIEW_ENABLED, and must match it: requiring a gate whose
+#                workflow is skipped would let PRs merge on a "skipped" (= passing) check.
 #
 # Requires admin rights. Rulesets on PRIVATE repos need GitHub Pro/Team; public repos are free.
 set -euo pipefail
+
 REPO="${1:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"
+NAME="main-protection"
+GITHUB_ACTIONS_APP_ID=15368   # checks produced by GitHub Actions workflows
+CODERABBIT_APP_ID=347564      # checks produced by the CodeRabbit GitHub App
+
+EXISTING_ID="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$NAME\") | .id" || true)"
+if [[ -n "$EXISTING_ID" ]]; then
+  current() { gh api "repos/$REPO/rulesets/$EXISTING_ID" --jq "$1"; }
+  APPROVALS="${APPROVALS:-$(current '.rules[] | select(.type=="pull_request") | .parameters.required_approving_review_count')}"
+  CODE_OWNERS="${CODE_OWNERS:-$(current '.rules[] | select(.type=="pull_request") | .parameters.require_code_owner_review')}"
+fi
 APPROVALS="${APPROVALS:-0}"
 CODE_OWNERS="${CODE_OWNERS:-false}"
-AI_GATE="${AI_GATE:-false}"
-CHECKS='{ "context": "ci-gate" }'
-if [[ "$AI_GATE" == "true" ]]; then CHECKS="$CHECKS, { \"context\": \"ai-review-gate\" }"; fi
-NAME="main-protection"
+CODERABBIT="${CODERABBIT:-true}"
+
+AI_ENABLED="$(gh variable get AI_REVIEW_ENABLED --repo "$REPO" 2>/dev/null || echo false)"
+AI_GATE="${AI_GATE:-$AI_ENABLED}"
+if [[ "$AI_GATE" == "true" && "$AI_ENABLED" != "true" ]]; then
+  echo "Refusing: AI_GATE=true but the repository variable AI_REVIEW_ENABLED is not 'true'." >&2
+  echo "The ai-review workflow would be skipped, and GitHub treats a skipped check as passing." >&2
+  echo "Run: gh variable set AI_REVIEW_ENABLED --body true   (and set the ANTHROPIC_API_KEY secret)" >&2
+  exit 1
+fi
+
+CHECKS="{ \"context\": \"ci-gate\", \"integration_id\": $GITHUB_ACTIONS_APP_ID }"
+[[ "$CODERABBIT" == "true" ]] && CHECKS="$CHECKS, { \"context\": \"CodeRabbit\", \"integration_id\": $CODERABBIT_APP_ID }"
+[[ "$AI_GATE" == "true" ]] && CHECKS="$CHECKS, { \"context\": \"ai-review-gate\", \"integration_id\": $GITHUB_ACTIONS_APP_ID }"
 
 read -r -d '' BODY <<JSON || true
 {
@@ -51,7 +78,6 @@ read -r -d '' BODY <<JSON || true
 }
 JSON
 
-EXISTING_ID="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$NAME\") | .id" || true)"
 if [[ -n "$EXISTING_ID" ]]; then
   echo "$BODY" | gh api --method PUT "repos/$REPO/rulesets/$EXISTING_ID" --input - >/dev/null
   echo "Updated ruleset $NAME ($EXISTING_ID) on $REPO"
@@ -59,4 +85,12 @@ else
   echo "$BODY" | gh api --method POST "repos/$REPO/rulesets" --input - >/dev/null
   echo "Created ruleset $NAME on $REPO"
 fi
-echo "Required checks: ci-gate$([[ "$AI_GATE" == "true" ]] && echo ", ai-review-gate") · approvals: $APPROVALS · conversation resolution: on"
+echo "Approvals: $APPROVALS · code owners: $CODE_OWNERS · CodeRabbit check: $CODERABBIT · AI gate: $AI_GATE · conversation resolution: on"
+
+if [[ "$AI_GATE" == "true" ]]; then
+  OPEN="$(gh pr list --repo "$REPO" --state open --json number --jq '.[].number' | tr '\n' ' ')"
+  if [[ -n "${OPEN// /}" ]]; then
+    echo "Open PRs opened before the gate was enabled may carry a skipped ai-review-gate check."
+    echo "Re-trigger the review on each (push a commit, or close and reopen): $OPEN"
+  fi
+fi
