@@ -112,10 +112,12 @@ sub-package when their task starts. Do not create empty placeholder folders.
 - Branch: `<type>/T<task>-<slug>` (e.g. `feat/T3-data-generator`). Squash merge into `main`.
 - Commits: Conventional Commits; footer `Refs: T<n>, R-<x.y>`.
 - PR description follows `.github/pull_request_template.md`, including the sensitive-area checklist.
-- Required to merge: `ci-gate` green, `ai-review-gate` green, all review conversations resolved.
+- Required to merge: `ci-gate` green and every review conversation resolved (CodeRabbit reviews
+  every PR). The paid `ai-review-gate` is optional and currently off; see
+  `docs/guides/github-and-ai-review-setup.md`.
 - Sensitive areas (auth, permissions/masking, money movement and balances, data deletion,
-  migrations, crypto, CI/CD) get the `sensitive:*` label automatically and need the maintainer's
-  `ai-review:human-verified` label.
+  migrations, crypto, CI/CD) must be ticked in the PR template and read by the maintainer before
+  merging.
 - Ask before: pushing, creating or changing the GitHub repository, deleting data or branches,
   changing branch rules.
 

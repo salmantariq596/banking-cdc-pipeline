@@ -24,7 +24,8 @@ Refs: T<!-- task -->, R-<!-- requirement ids -->
 - [ ] Cryptography, secrets, PII handling
 - [ ] CI/CD, workflows, infrastructure, deployment
 
-> Sensitive PRs need a maintainer to add `ai-review:human-verified` after reading the change.
+> The maintainer must read every ticked area before merging. When the optional Claude gate is
+> enabled, sensitive PRs also need the `ai-review:human-verified` label.
 
 ## Checklist
 

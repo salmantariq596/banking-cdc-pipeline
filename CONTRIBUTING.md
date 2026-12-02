@@ -20,8 +20,8 @@ make check                # must pass before you open a PR
 4. Commit with [Conventional Commits](https://www.conventionalcommits.org/):
    `feat(generator): add customer contact updates` with a `Refs: T3, R-1.1` footer.
 5. Open a PR using the template. Tick every sensitive area you touch.
-6. Merge requires `ci-gate` and `ai-review-gate` to pass and every review conversation to be
-   resolved. PRs are squash-merged.
+6. Merge requires `ci-gate` to pass and every review conversation to be resolved. PRs are
+   squash-merged.
 
 ## Rules that reviewers enforce
 
@@ -35,7 +35,7 @@ make check                # must pass before you open a PR
 
 ## AI review
 
-The `ai-review-gate` check posts inline comments. For each comment, either fix the code and push
-(the new commit is re-reviewed) or reply with your reasoning and resolve the conversation. If a
-blocking finding is a false positive, a maintainer adds the `ai-review:override` label. Changes to
-sensitive areas also need the maintainer's `ai-review:human-verified` label.
+CodeRabbit reviews every PR and posts inline comments. For each comment, either fix the code and
+push (CodeRabbit re-reviews), or reply with your reasoning and resolve the conversation. The merge
+button stays disabled while any conversation is open. An optional paid Claude gate can be enabled;
+see [the setup guide](docs/guides/github-and-ai-review-setup.md).

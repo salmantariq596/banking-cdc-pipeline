@@ -43,9 +43,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Scans the full git history. Runs the binary directly: the action's commit-range logic
+      # breaks on a repository's first push.
+      - name: gitleaks (full history)
+        run: |
+          docker run --rm -v "$PWD:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --redact --verbose --exit-code 1
 
   python:
     name: python (lint, types, unit tests)
@@ -94,8 +98,16 @@ jobs:
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
           dockerfile: infra/docker/kafka-connect/Dockerfile
+          failure-threshold: warning
       - name: Build Kafka Connect image (verifies the Debezium checksum)
         run: docker build --quiet -t banking-cdc/kafka-connect:ci infra/docker/kafka-connect
+      # The images are UBI 9 Micro (no curl). Prove the python3-based healthcheck probes from
+      # docker-compose.yml can run inside the real images.
+      - name: Healthcheck probes run inside the images
+        run: |
+          for image in banking-cdc/kafka-connect:ci confluentinc/cp-schema-registry:8.4.1; do
+            docker run --rm --entrypoint python3 "$image" -c "import urllib.request; print('python3 ok')"
+          done
       - name: Lint GitHub workflows
         uses: docker://rhysd/actionlint:1.7.12
         with:

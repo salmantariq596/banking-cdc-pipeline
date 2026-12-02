@@ -603,7 +603,7 @@ Configure with a **repository ruleset** on `main` (Settings → Rules → Rulese
 | Dismiss stale approvals on new commits | On | Re-review after changes |
 | Require review from Code Owners | On for teams | Sensitive paths get the right reviewer |
 | Require conversation resolution | **On** | Every AI and human inline comment must be explicitly resolved before merge. This is how you "confirm" each AI finding |
-| Require status checks to pass | On: `ci-gate`, `ai-review-gate` (and CodeQL if enabled) | Tests and AI review must pass |
+| Require status checks to pass | On: `ci-gate`; add `ai-review-gate` when the paid Claude gate is enabled (CodeQL optional) | Tests (and the AI gate) must pass |
 | Require branches to be up to date | On | Tests run against what will actually merge |
 | Require linear history | On (squash merge) | Clean history |
 | Bypass list | Empty, or admins only for emergencies (audited) | No silent bypass |
@@ -641,7 +641,7 @@ Note: rulesets and branch protection on **private** repositories require a paid 
 - [ ] Error paths and edge cases from Section 9.2 considered
 - [ ] Security and performance checklists considered for the change
 - [ ] Docs, ADRs, runbooks, `.env.example` and CHANGELOG updated where affected
-- [ ] PR reviewed; AI review gate green; all conversations resolved
+- [ ] PR reviewed (CodeRabbit and/or AI gate); all conversations resolved
 - [ ] Task list updated with status and any follow-ups
 
 ---
