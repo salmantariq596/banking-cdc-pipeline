@@ -685,8 +685,9 @@ def run_review(
             kept,
             sensitive,
             error=(
-                "ANTHROPIC_API_KEY is not available (fork PRs do not receive secrets). "
-                "A maintainer must review manually and add the override label."
+                "ANTHROPIC_API_KEY is not available: the repository secret is not set, or "
+                "this PR comes from a fork (forks do not receive secrets). A maintainer must "
+                "review manually and add the override label."
             ),
         )
 

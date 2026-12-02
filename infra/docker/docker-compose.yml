@@ -106,7 +106,8 @@ services:
     ports:
       - "127.0.0.1:8081:8081"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/subjects > /dev/null"]
+      # The UBI 9 Micro image has no curl; python3 is available.
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/subjects', timeout=4)"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -152,7 +153,7 @@ services:
     ports:
       - "127.0.0.1:8083:8083"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connector-plugins > /dev/null"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8083/connector-plugins', timeout=4)"]
       interval: 10s
       timeout: 5s
       retries: 18
