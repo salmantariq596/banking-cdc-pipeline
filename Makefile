@@ -1,0 +1,89 @@
+# Banking CDC Pipeline: developer commands. Run `make help`.
+# Works in Git Bash on Windows and on Linux/macOS. Recipes are tab-indented.
+
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+PYTHON ?= $(if $(shell command -v py 2>/dev/null),py -3.12,python3)
+VENV_BIN := $(if $(wildcard .venv/Scripts),.venv/Scripts,.venv/bin)
+COMPOSE := docker compose --env-file .env -f infra/docker/docker-compose.yml
+TPS ?= 100
+DURATION ?= 60
+WORKERS ?= 8
+
+.PHONY: help setup lint format typecheck test test-integration check env-check \
+        up up-monitoring down clean logs status restart-service db-init seed simulate
+
+help: ## List available commands
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+# --- Python --------------------------------------------------------------------------------
+
+setup: ## Create .venv, install the package with dev tools, install pre-commit hooks
+	$(PYTHON) -m venv .venv
+	$(VENV_BIN)/python -m pip install --quiet --upgrade pip
+	$(VENV_BIN)/python -m pip install --quiet -e ".[dev]"
+	$(VENV_BIN)/pre-commit install
+	echo "Ready. Next: cp .env.example .env (then edit), make up, make db-init"
+
+lint: ## Ruff lint + format check
+	$(VENV_BIN)/ruff check src tests .github/actions
+	$(VENV_BIN)/ruff format --check src tests .github/actions
+
+format: ## Auto-format Python code
+	$(VENV_BIN)/ruff format src tests .github/actions
+	$(VENV_BIN)/ruff check --fix src tests .github/actions
+
+typecheck: ## mypy --strict on src/
+	$(VENV_BIN)/mypy
+
+test: ## Unit tests with coverage (no containers needed)
+	$(VENV_BIN)/python -m pytest -m "not integration" --cov --cov-report=term
+
+test-integration: ## Integration tests (needs: make up && make db-init)
+	$(VENV_BIN)/python -m pytest -m integration -v
+
+check: lint typecheck test ## Everything CI runs locally
+
+# --- Docker stack --------------------------------------------------------------------------
+
+env-check:
+	test -f .env || { echo "Missing .env. Run: cp .env.example .env and set every CHANGE_ME value."; exit 1; }
+	! grep -q '=CHANGE_ME' .env || { echo ".env still contains CHANGE_ME placeholders."; exit 1; }
+
+up: env-check ## Start core services and wait until they are healthy
+	$(COMPOSE) up -d --build --wait
+	$(COMPOSE) ps
+
+up-monitoring: env-check ## Start core services plus Prometheus and kafka-exporter
+	$(COMPOSE) --profile monitoring up -d --build --wait
+	$(COMPOSE) --profile monitoring ps
+
+down: ## Stop all services (keeps data volumes)
+	$(COMPOSE) --profile monitoring down
+
+clean: ## Stop all services AND DELETE their data volumes (asks first)
+	read -r -p "This deletes all local database and Kafka data. Type 'yes' to continue: " answer; \
+		[ "$$answer" = "yes" ] && $(COMPOSE) --profile monitoring down -v || echo "Aborted."
+
+logs: ## Follow logs (SERVICE=name for one service)
+	$(COMPOSE) logs -f $(SERVICE)
+
+status: ## Show service status
+	$(COMPOSE) --profile monitoring ps
+
+restart-service: ## Restart one service: make restart-service SERVICE=kafka
+	test -n "$(SERVICE)" || { echo "Usage: make restart-service SERVICE=<name>"; exit 1; }
+	$(COMPOSE) restart $(SERVICE)
+
+# --- Source system -------------------------------------------------------------------------
+
+db-init: ## Create BankingDB schema, procedures, CDC and logins (idempotent)
+	$(COMPOSE) exec -T sqlserver bash /scripts/db/init-source.sh
+
+seed: ## Load 10k customers, 20k accounts, 90 days of history (override with ARGS="...")
+	$(VENV_BIN)/banking-seed $(ARGS)
+
+simulate: ## Live activity: make simulate TPS=100 DURATION=60 WORKERS=8
+	$(VENV_BIN)/banking-simulate --tps $(TPS) --duration $(DURATION) --workers $(WORKERS)
