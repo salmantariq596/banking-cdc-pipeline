@@ -100,7 +100,8 @@ jobs:
           dockerfile: infra/docker/kafka-connect/Dockerfile
           failure-threshold: warning
       - name: Build Kafka Connect image (verifies the Debezium checksum)
-        run: docker build --quiet -t banking-cdc/kafka-connect:ci infra/docker/kafka-connect
+        # Plain progress keeps the full build log, so a failure shows the actual error.
+        run: docker build --progress=plain -t banking-cdc/kafka-connect:ci infra/docker/kafka-connect
       # The images are UBI 9 Micro (no curl). Prove the python3-based healthcheck probes from
       # docker-compose.yml can run inside the real images.
       - name: Healthcheck probes run inside the images
