@@ -1,0 +1,46 @@
+name: ai-review
+
+# Runs the AI reviewer on every PR update and re-evaluates the merge gate when labels change.
+# Required status check: "ai-review-gate".
+# Uses pull_request (not pull_request_target): fork PRs never receive secrets, so the gate fails
+# closed for them until a maintainer reviews and adds the override label.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  # New pushes cancel an in-flight review; label events get their own group so they never
+  # cancel a review that is still running.
+  group: ai-review-${{ github.event.pull_request.number }}-${{ contains(fromJSON('["labeled","unlabeled"]'), github.event.action) && github.run_id || 'review' }}
+  cancel-in-progress: true
+
+jobs:
+  ai-review-gate:
+    name: ai-review-gate
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      # Checks out the trusted action code from the base branch, never the PR head.
+      - name: Check out reviewer from base branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          sparse-checkout: .github/actions/ai-review
+          persist-credentials: false
+
+      - name: AI review and gate
+        uses: ./.github/actions/ai-review
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          model: ${{ vars.AI_REVIEW_MODEL || 'claude-opus-5-5' }}
+          effort: ${{ vars.AI_REVIEW_EFFORT || 'high' }}

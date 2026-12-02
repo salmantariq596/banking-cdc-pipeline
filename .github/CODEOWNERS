@@ -1,0 +1,9 @@
+# Code owners must approve changes to these paths (when the ruleset requires code-owner review).
+# Solo maintainer today; add team members or teams here as the project grows.
+*                         @salmantariq596
+
+# Sensitive areas: always explicit owner review.
+/sql/                     @salmantariq596
+/.github/                 @salmantariq596
+/infra/                   @salmantariq596
+/src/banking_cdc/generator/sqlserver.py  @salmantariq596

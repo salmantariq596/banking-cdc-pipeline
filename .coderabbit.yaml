@@ -1,0 +1,80 @@
+# CodeRabbit configuration: https://docs.coderabbit.ai/getting-started/configure-coderabbit
+# CodeRabbit is the conversational reviewer; the merge gate is the custom "ai-review-gate" check.
+# Schema: https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: >-
+  Senior production engineer at a bank. Report only issues that would break, corrupt data, lose
+  money, leak data or degrade in production. No style or formatting comments. Be concise.
+
+early_access: false
+
+reviews:
+  profile: assertive
+  request_changes_workflow: true      # request changes on blocking issues, approve when resolved
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: true
+  poem: false
+  sequence_diagrams: false
+  changed_files_summary: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: ["main"]
+  path_filters:
+    - "!**/*.lock"
+    - "!data/**"
+    - "!**/*.parquet"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Ignore style, naming, formatting and refactoring preferences entirely.
+        Focus on: business-logic errors; unhandled edge cases (null/empty, zero/negative amounts,
+        duplicates, retries/replays, out-of-order events, concurrency, partial failure, DST/month-end);
+        data integrity (idempotency, lost updates, races, unbalanced money, silent row loss);
+        security (SQL injection vectors, missing authorization/IDOR, secrets or PII in logs,
+        weak crypto, unsafe CI patterns); performance (N+1 queries, missing indexes, unbounded
+        queries, row-by-row writes); unsafe migrations.
+        Explicitly flag any change touching authentication/permissions, payments or balances,
+        or data deletion, and say that it needs human sign-off.
+    - path: "sql/**/*.sql"
+      instructions: |
+        Money is DECIMAL(19,4); TRANSACTIONS.amount is signed (credit +, debit -). Balances change
+        only in procedures that hold UPDLOCK on the account and lock multiple accounts in
+        ascending account_id order. References are idempotency keys. Check for lost updates,
+        deadlock risks, missing SET XACT_ABORT ON, unparameterized dynamic SQL, missing indexes
+        on foreign keys, and constraints that existing data would violate.
+    - path: "src/**/*.py"
+      instructions: |
+        Money must be Decimal, never float. Datetimes must be timezone-aware UTC. SQL must be
+        parameterized. Look for swallowed exceptions, retries of non-idempotent calls, queries
+        inside loops, unbounded memory use, and PII written to logs.
+    - path: ".github/**"
+      instructions: |
+        Check workflow security: minimal permissions, actions pinned to SHAs, no
+        pull_request_target with checkout of the PR head, no untrusted ${{ github.event.* }}
+        interpolated into run scripts, secrets not exposed to forks.
+    - path: "infra/**"
+      instructions: |
+        Check for hard-coded secrets or default passwords, ports exposed beyond localhost,
+        unpinned images, missing healthchecks, and containers running as root without need.
+  tools:
+    ruff:
+      enabled: true
+    gitleaks:
+      enabled: true
+    hadolint:
+      enabled: true
+    actionlint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    sqlfluff:
+      enabled: false
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  learnings:
+    scope: local

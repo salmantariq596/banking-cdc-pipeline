@@ -1,0 +1,119 @@
+name: ci
+
+# Required status check: "ci-gate" (aggregates every job below, always reports a result).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: hygiene (pre-commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Run pre-commit on all files (format, BOM/line endings, YAML/JSON, large files)
+        env:
+          SKIP: gitleaks,no-commit-to-branch # gitleaks has its own job; CI also runs on main
+        run: |
+          python -m pip install --quiet "pre-commit>=4,<5"
+          pre-commit run --all-files --show-diff-on-failure
+
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  python:
+    name: python (lint, types, unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: python -m pip install --quiet -e ".[dev]" -r .github/actions/ai-review/requirements.txt
+      - name: Lint
+        run: |
+          ruff check src tests .github/actions
+          ruff format --check src tests .github/actions
+      - name: Type check
+        run: mypy
+      - name: Unit tests with coverage
+        run: python -m pytest -m "not integration" --cov --cov-report=term --cov-report=xml
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: ignore
+
+  infra:
+    name: infra (compose, Dockerfile, workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate docker compose (placeholder env)
+        run: |
+          cp .env.example .env
+          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring config --quiet
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: infra/docker/kafka-connect/Dockerfile
+      - name: Build Kafka Connect image (verifies the Debezium checksum)
+        run: docker build --quiet -t banking-cdc/kafka-connect:ci infra/docker/kafka-connect
+      - name: Lint GitHub workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs: [hygiene, secrets, python, infra]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail if any required job did not succeed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "Job results: $RESULTS"
+          if echo "$RESULTS" | grep -qE '"(failure|cancelled|skipped)"'; then
+            echo "::error::One or more CI jobs did not succeed."
+            exit 1
+          fi

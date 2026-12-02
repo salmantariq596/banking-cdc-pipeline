@@ -1,0 +1,54 @@
+name: AI code review gate
+description: >-
+  Reviews a pull request with Claude for production-impacting defects (logic, edge cases, data
+  integrity, security, performance), posts inline comments, labels sensitive areas, and fails
+  when blocking findings are open. See docs/guides/ai-code-review.md.
+
+inputs:
+  anthropic-api-key:
+    description: Anthropic API key (repository secret). Empty for fork PRs; the gate then fails closed.
+    required: false
+    default: ""
+  github-token:
+    description: Token with pull-requests:write and issues:write.
+    required: true
+  model:
+    description: Claude model id.
+    required: false
+    default: claude-opus-5-5
+  effort:
+    description: Reasoning effort (low, medium, high, xhigh, max).
+    required: false
+    default: high
+  context-files:
+    description: Comma-separated repository files read from the BASE commit as project rules.
+    required: false
+    default: AGENTS.md
+  max-diff-chars:
+    description: Maximum annotated diff characters per model call.
+    required: false
+    default: "600000"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.12"
+
+    - name: Install reviewer dependencies
+      shell: bash
+      run: python -m pip install --quiet --disable-pip-version-check -r "$GITHUB_ACTION_PATH/requirements.txt"
+
+    - name: Review and evaluate gate
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        AI_REVIEW_MODEL: ${{ inputs.model }}
+        AI_REVIEW_EFFORT: ${{ inputs.effort }}
+        AI_REVIEW_CONTEXT_FILES: ${{ inputs.context-files }}
+        AI_REVIEW_MAX_DIFF_CHARS: ${{ inputs.max-diff-chars }}
+        AI_REVIEW_PROMPT_FILE: ${{ github.action_path }}/prompt.md
+      run: python "$GITHUB_ACTION_PATH/review.py"

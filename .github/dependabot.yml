@@ -1,0 +1,34 @@
+# Weekly dependency updates, grouped to keep PR noise low. Security updates arrive immediately.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python-dev-tools:
+        patterns: ["pytest*", "ruff", "mypy", "hypothesis", "pre-commit"]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: pip
+    directory: /.github/actions/ai-review
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /infra/docker/kafka-connect
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directory: /infra/docker
+    schedule:
+      interval: weekly

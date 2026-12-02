@@ -1,0 +1,29 @@
+name: Task
+description: A unit of planned work (see .kiro/specs/banking-cdc-pipeline/tasks.md)
+labels: [task]
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Task id and title
+      placeholder: "T4: Debezium SQL Server connector setup"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal and acceptance criteria
+    validations:
+      required: true
+  - type: input
+    id: requirements
+    attributes:
+      label: Requirement ids
+      placeholder: "R-2.1, R-2.4"
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification steps
+      description: Commands or queries and their expected results.
+    validations:
+      required: true

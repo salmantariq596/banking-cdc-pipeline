@@ -1,0 +1,37 @@
+name: Bug report
+description: Something produces wrong data, fails, or behaves unexpectedly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands, inputs and configuration. Never paste secrets or real personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or query results
+      render: shell
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Impact
+      options:
+        - Wrong numbers / data integrity
+        - Pipeline stopped or data delayed
+        - Security or privacy
+        - Developer experience only
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
