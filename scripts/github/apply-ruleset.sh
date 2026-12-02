@@ -36,7 +36,7 @@ CODERABBIT="${CODERABBIT:-true}"
 # Only a confirmed "not found" means disabled; any other lookup error aborts before the ruleset
 # is touched, so a transient API failure can never silently drop an enabled gate.
 if LOOKUP="$(gh api "repos/$REPO/actions/variables/AI_REVIEW_ENABLED" --jq .value 2>&1)"; then
-  AI_ENABLED="$LOOKUP"
+  AI_ENABLED="${LOOKUP,,}"   # lowercase: workflow expressions compare strings case-insensitively
 elif grep -q "HTTP 404" <<<"$LOOKUP"; then
   AI_ENABLED="false"
 else
@@ -45,6 +45,7 @@ else
   exit 1
 fi
 AI_GATE="${AI_GATE:-$AI_ENABLED}"
+AI_GATE="${AI_GATE,,}"
 if [[ "$AI_GATE" == "true" && "$AI_ENABLED" != "true" ]]; then
   echo "Refusing: AI_GATE=true but the repository variable AI_REVIEW_ENABLED is not 'true'." >&2
   echo "The ai-review workflow would be skipped, and GitHub treats a skipped check as passing." >&2
