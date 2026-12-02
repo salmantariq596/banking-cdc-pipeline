@@ -23,5 +23,7 @@ versioning: [SemVer](https://semver.org/).
   passwords (see `docs/design-review.md`, section A).
 
 ### Changed
+- The Claude review gate is optional (repository variable `AI_REVIEW_ENABLED`); the default
+  free setup is CI + CodeRabbit + required conversation resolution.
 - Kafka runs in KRaft mode (no ZooKeeper); SQL Server 2022; Confluent Platform 8.4.1; Debezium 3.7.1.
 - Repository restructured into `infra/`, `sql/`, `src/`, `tests/`, `scripts/`, `docs/`.

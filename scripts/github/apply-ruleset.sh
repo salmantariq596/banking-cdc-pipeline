@@ -1,15 +1,21 @@
 #!/usr/bin/env bash
 # Create or update the "main-protection" ruleset on the default branch.
 #
-# Usage: APPROVALS=0 scripts/github/apply-ruleset.sh [owner/repo]
+# Usage: APPROVALS=0 AI_GATE=false scripts/github/apply-ruleset.sh [owner/repo]
 #   APPROVALS=0 for a solo maintainer (GitHub does not let you approve your own PR).
 #   APPROVALS=1+ once there is a second reviewer; also set CODE_OWNERS=true.
+#   AI_GATE=true also requires the paid Claude review gate (needs the ANTHROPIC_API_KEY
+#   secret and the AI_REVIEW_ENABLED=true repository variable). Default: CodeRabbit (free)
+#   reviews, and conversation resolution makes you answer every comment before merging.
 #
 # Requires admin rights. Rulesets on PRIVATE repos need GitHub Pro/Team; public repos are free.
 set -euo pipefail
 REPO="${1:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"
 APPROVALS="${APPROVALS:-0}"
 CODE_OWNERS="${CODE_OWNERS:-false}"
+AI_GATE="${AI_GATE:-false}"
+CHECKS='{ "context": "ci-gate" }'
+if [[ "$AI_GATE" == "true" ]]; then CHECKS="$CHECKS, { \"context\": \"ai-review-gate\" }"; fi
 NAME="main-protection"
 
 read -r -d '' BODY <<JSON || true
@@ -38,7 +44,7 @@ read -r -d '' BODY <<JSON || true
       "type": "required_status_checks",
       "parameters": {
         "strict_required_status_checks_policy": true,
-        "required_status_checks": [ { "context": "ci-gate" }, { "context": "ai-review-gate" } ]
+        "required_status_checks": [ $CHECKS ]
       }
     }
   ]
@@ -53,4 +59,4 @@ else
   echo "$BODY" | gh api --method POST "repos/$REPO/rulesets" --input - >/dev/null
   echo "Created ruleset $NAME on $REPO"
 fi
-echo "Required checks: ci-gate, ai-review-gate · approvals: $APPROVALS · conversation resolution: on"
+echo "Required checks: ci-gate$([[ "$AI_GATE" == "true" ]] && echo ", ai-review-gate") · approvals: $APPROVALS · conversation resolution: on"

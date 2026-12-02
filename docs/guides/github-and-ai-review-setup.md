@@ -1,33 +1,44 @@
-# GitHub, CodeRabbit and AI review gate: setup and daily use
+# GitHub, CodeRabbit and AI review: setup and daily use
 
 This guide sets up the merge pipeline for this repository (and any repository that copies
-`.github/`): CI, a custom Claude-based review gate that posts inline comments and blocks merges,
-CodeRabbit as a second conversational reviewer, and branch rules that enforce all of it.
+`.github/`). There are two modes:
+
+- **Free (default, active here):** CI plus CodeRabbit. CodeRabbit posts inline review comments,
+  and the ruleset's "require conversation resolution" means you must fix or answer every comment
+  before the merge button unlocks.
+- **Paid gate (optional):** adds a custom Claude reviewer (`.github/actions/ai-review/`) that
+  becomes a required check, fails on critical/high findings, and forces human sign-off on
+  sensitive areas. Costs roughly USD 0.10-0.40 per PR update.
 
 ## How the pieces fit
 
 ```mermaid
 flowchart LR
     PR["Pull request<br/>opened / pushed"] --> CI["ci.yml<br/>pre-commit · gitleaks · ruff · mypy<br/>pytest · compose/Docker/workflow lint"]
-    PR --> AI["ai-review.yml<br/>Claude review → inline comments<br/>sensitive-area labels → gate"]
-    PR --> CR["CodeRabbit app<br/>summary + conversational review"]
+    PR --> CR["CodeRabbit app (free)<br/>summary + inline comments"]
+    PR --> CQ["CodeQL (free)<br/>security scanning"]
+    PR -.optional.-> AI["ai-review.yml (paid)<br/>Claude review → gate"]
     CI --> G1{{"ci-gate"}}
-    AI --> G2{{"ai-review-gate"}}
-    G1 & G2 --> RS["Ruleset on main<br/>required checks + all conversations resolved"]
+    CR --> CV["Every conversation resolved"]
+    G1 & CV --> RS["Ruleset on main"]
+    AI -.when enabled.-> RS
     RS --> M["Squash merge"]
 ```
 
-| Requirement you asked for | Where it is implemented |
-|---|---|
-| AI reviewer on every PR | `.github/workflows/ai-review.yml` → `.github/actions/ai-review/` |
-| Logic errors, edge cases, N+1, SQL injection, business logic, security, performance | Reviewer prompt: `.github/actions/ai-review/prompt.md` |
-| Ignore style preferences | Prompt "What you must NOT report"; CodeRabbit `path_instructions` |
-| Inline comments you confirm before merging | Review comments on diff lines + ruleset "require conversation resolution" |
-| Flag auth, payments, data deletion | Deterministic detection in `review.py` → `sensitive:*` labels → gate requires `ai-review:human-verified` |
-| Catch what breaks in production, not lint | Severity model: only critical/high block; low-confidence findings are dropped |
-| PR cannot merge until AI review passes | `ai-review-gate` is a required status check; it fails closed on errors |
+| Requirement | Free mode | Paid gate adds |
+|---|---|---|
+| AI reviewer on every PR | CodeRabbit (`.coderabbit.yaml`) | Claude reviewer with your own prompt |
+| Logic, edge cases, N+1, SQL injection, business logic, security, performance | CodeRabbit `path_instructions` | `.github/actions/ai-review/prompt.md` |
+| Ignore style preferences | `tone_instructions` and `path_instructions` | Prompt "What you must NOT report" |
+| Inline comments you confirm before merging | Ruleset: require conversation resolution | Same |
+| Flag auth, payments, data deletion | CodeRabbit is instructed to call these out | Deterministic `sensitive:*` labels plus required `ai-review:human-verified` |
+| PR cannot merge until review passes | Unresolved comments block the merge; CodeRabbit requests changes | `ai-review-gate` required check that fails closed |
 
-## One-time setup
+Limit of free mode: CodeRabbit is a GitHub App, and GitHub does not count app reviews toward
+required approvals, so CodeRabbit cannot be a hard pass/fail check. Conversation resolution is
+the enforcement: nothing merges while one of its comments is open.
+
+## One-time setup (free mode)
 
 ### 1. Create the repository and push `main`
 
@@ -35,88 +46,79 @@ flowchart LR
 gh repo create banking-cdc-pipeline --public --source . --remote origin --push
 ```
 
-Use `--private` if you prefer, but note step 5: rulesets on private repositories need GitHub Pro.
+Rulesets on private repositories need GitHub Pro; public repositories are free.
 
-### 2. Add the Anthropic API key
+### 2. Install CodeRabbit
 
-Create a key at https://console.anthropic.com (Settings → API keys), set a monthly spend limit
-there, then:
+1. Open https://github.com/apps/coderabbitai, click **Install**, choose **Only select
+   repositories**, and pick the repository.
+2. Sign in at https://app.coderabbit.ai with GitHub. Public repositories are free.
+3. `.coderabbit.yaml` configures it: assertive profile, no style comments, banking-specific
+   path instructions, and it requests changes on blocking issues.
+4. CodeRabbit reviews new pushes automatically. To review an existing PR, comment
+   `@coderabbitai review`.
 
-```bash
-gh secret set ANTHROPIC_API_KEY          # paste the key when prompted
-```
-
-Optional repository variables (defaults shown):
-
-```bash
-gh variable set AI_REVIEW_MODEL  --body claude-opus-5-5   # or claude-sonnet-5-5 for lower cost
-gh variable set AI_REVIEW_EFFORT --body high              # low | medium | high | xhigh | max
-```
-
-### 3. Install CodeRabbit
-
-1. Open https://github.com/apps/coderabbitai and click **Install**.
-2. Choose **Only select repositories** → `banking-cdc-pipeline`.
-3. Sign in at https://app.coderabbit.ai with GitHub. Public repositories are free on the Pro tier;
-   private repositories need a paid seat.
-4. The repository's `.coderabbit.yaml` configures it: assertive profile, no style comments,
-   banking-specific path instructions, and it requests changes on blocking issues.
-
-CodeRabbit's approval does **not** satisfy required human approvals (GitHub ignores app
-approvals for that rule), which is why the merge gate is the custom `ai-review-gate` check.
-
-### 4. Create labels
+### 3. Create labels and apply branch rules
 
 ```bash
 scripts/github/create-labels.sh
-```
-
-### 5. Apply branch rules
-
-```bash
-APPROVALS=0 scripts/github/apply-ruleset.sh     # solo maintainer
+APPROVALS=0 scripts/github/apply-ruleset.sh                    # solo maintainer
 APPROVALS=1 CODE_OWNERS=true scripts/github/apply-ruleset.sh   # once you have a second reviewer
 ```
 
-The ruleset on `main` blocks deletion and force-push, requires a PR, requires `ci-gate` and
-`ai-review-gate`, requires branches to be up to date, requires **every review conversation to be
-resolved**, and allows only squash merges.
+The ruleset on `main` blocks deletion and force-push, requires a PR, requires `ci-gate`, requires
+branches to be up to date, requires **every review conversation to be resolved**, and allows only
+squash merges.
 
 > Why `APPROVALS=0` when you are alone: GitHub never lets an author approve their own PR, so
-> requiring one approval would block every merge. The AI gate and conversation resolution still
-> apply.
+> requiring one approval would block every merge.
 
-### 6. Turn on GitHub's built-in security
+### 4. Turn on GitHub's built-in security
 
 Settings → Code security: enable **Dependabot alerts**, **Dependabot security updates**,
 **Secret scanning** with **Push protection**, and **CodeQL** default setup (free for public repos).
 
-### 7. Prove it works
+## Daily use (free mode)
 
-```bash
-git switch -c test/ai-gate
-# Introduce an obvious defect, e.g. build SQL with an f-string in src/, or remove a balance check
-git commit -am "test: deliberate defect for AI gate" && git push -u origin test/ai-gate
-gh pr create --fill
-```
+1. Open a PR. CodeRabbit posts a walkthrough and inline comments within a few minutes.
+2. For each comment:
+   - **Real issue:** fix it and push. CodeRabbit re-reviews the new commit.
+   - **False positive:** reply with your reasoning (CodeRabbit learns from replies), then resolve
+     the conversation.
+3. If the PR touches auth, permissions, money movement, data deletion, migrations, crypto/PII or
+   CI/CD, read those changes yourself; the PR template checklist asks you to tick them.
+4. Merge (squash) once `ci-gate` is green and every conversation is resolved.
 
-Expected: inline comments on the defect, a summary comment with the gate status, a failing
-`ai-review-gate`, and the merge button disabled. Close the PR afterwards.
+Useful CodeRabbit commands in a PR comment: `@coderabbitai review` (re-review),
+`@coderabbitai full review` (from scratch), `@coderabbitai resolve` (resolve its comments after
+you have addressed them), `@coderabbitai pause` / `resume`.
 
-## Daily use
+## Optional: enable the paid Claude gate
 
-1. Open a PR. Within a few minutes you get CodeRabbit's walkthrough and the AI gate's inline
-   comments plus one summary comment (updated in place on every push).
-2. For each inline comment:
-   - **Real issue:** fix it and push. The new commit is re-reviewed (only files that changed).
-   - **False positive:** reply with your reasoning, resolve the conversation; a maintainer then
-     adds `ai-review:override`.
-3. If the PR touches a sensitive area (`sensitive:*` labels), read those changes yourself and add
-   `ai-review:human-verified`.
-4. Resolve every conversation. Merge (squash) once all checks are green.
+1. Create a key at https://console.anthropic.com (set a monthly spend limit there) and run:
 
-Both control labels are removed automatically on the next push, because they refer to the code
-that was reviewed. Labels only count when added by an admin or maintainer.
+   ```bash
+   gh secret set ANTHROPIC_API_KEY
+   gh variable set AI_REVIEW_ENABLED --body true
+   gh variable set AI_REVIEW_MODEL  --body claude-opus-5-5   # optional; claude-sonnet-5-5 is cheaper
+   gh variable set AI_REVIEW_EFFORT --body high              # optional
+   ```
+
+2. Open any PR so the `ai-review-gate` check runs once, then make it required:
+
+   ```bash
+   APPROVALS=0 AI_GATE=true scripts/github/apply-ruleset.sh
+   ```
+
+3. Daily use with the gate: blocking (critical/high) findings fail the check. Fix and push, or
+   reply to each comment and add `ai-review:override` as a maintainer. PRs with `sensitive:*`
+   labels need your `ai-review:human-verified` label. Both labels are removed on every new push,
+   and they only count when added by an admin or maintainer.
+
+To prove it works, open a PR with a deliberate defect (for example SQL built with an f-string)
+and confirm the inline comment appears and the merge button stays disabled.
+
+The sections below describe the paid gate.
 
 ## Cost and limits
 

@@ -99,9 +99,10 @@ make test-integration   # stored-procedure tests against the running SQL Server
 make help               # every command
 ```
 
-Every pull request runs CI and an **AI review gate** that posts inline comments for production
-defects (logic, edge cases, data integrity, security, N+1 queries) and blocks the merge on
-critical/high findings. See [docs/guides/github-and-ai-review-setup.md](docs/guides/github-and-ai-review-setup.md).
+Every pull request runs CI, CodeQL and a **CodeRabbit AI review** tuned to report only production
+defects (logic, edge cases, data integrity, security, N+1 queries). The merge stays blocked until
+CI is green and every review comment is resolved. An optional Claude-based gate can also block
+merges on critical/high findings. See [docs/guides/github-and-ai-review-setup.md](docs/guides/github-and-ai-review-setup.md).
 
 Engineering standards for humans and AI assistants: [AGENTS.md](AGENTS.md) and
 [docs/standards/AI-ENGINEERING-PLAYBOOK.md](docs/standards/AI-ENGINEERING-PLAYBOOK.md).

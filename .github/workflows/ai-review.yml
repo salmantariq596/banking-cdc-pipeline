@@ -1,7 +1,9 @@
 name: ai-review
 
-# Runs the AI reviewer on every PR update and re-evaluates the merge gate when labels change.
-# Required status check: "ai-review-gate".
+# Optional paid gate. Runs the Claude reviewer on every PR update and re-evaluates the merge
+# gate when labels change. Off by default: enable with the repository variable
+# AI_REVIEW_ENABLED=true plus the ANTHROPIC_API_KEY secret, then make "ai-review-gate" a
+# required check (AI_GATE=true scripts/github/apply-ruleset.sh).
 # Uses pull_request (not pull_request_target): fork PRs never receive secrets, so the gate fails
 # closed for them until a maintainer reviews and adds the override label.
 
@@ -21,7 +23,7 @@ concurrency:
 jobs:
   ai-review-gate:
     name: ai-review-gate
-    if: ${{ !github.event.pull_request.draft }}
+    if: ${{ vars.AI_REVIEW_ENABLED == 'true' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
