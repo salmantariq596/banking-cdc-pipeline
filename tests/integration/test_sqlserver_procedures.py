@@ -1,0 +1,176 @@
+"""Stored-procedure behaviour against a real SQL Server (Task 2 verification).
+
+Prerequisites:  make up && make db-init
+Run:            make test-integration
+Skips automatically when the database is unreachable.
+"""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from banking_cdc.config import ConfigError, SqlServerSettings, load_env_file
+from banking_cdc.generator.model import (
+    AccountProfile,
+    AccountType,
+    Channel,
+    CrossCurrencyTransferError,
+    CustomerProfile,
+    IdempotencyConflictError,
+    InsufficientFundsError,
+    NotReversibleError,
+    PostingKind,
+    PostTransaction,
+    PostTransfer,
+    ReverseTransaction,
+)
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(scope="module")
+def settings() -> SqlServerSettings:
+    load_env_file(Path(".env"))
+    try:
+        return SqlServerSettings.from_env()
+    except ConfigError as exc:
+        pytest.skip(f"SQL Server not configured: {exc}")
+
+
+@pytest.fixture
+def gateway(settings: SqlServerSettings) -> Iterator[object]:
+    from banking_cdc.generator.sqlserver import SqlServerGateway
+
+    try:
+        gw = SqlServerGateway(settings)
+    except Exception as exc:
+        pytest.skip(f"SQL Server not reachable: {exc}")
+    yield gw
+    gw.close()
+
+
+def _unique(prefix: str) -> str:
+    return f"{prefix}{uuid.uuid4().hex[:12].upper()}"
+
+
+def _account(gw, currency: str = "USD", opening: str = "100.00") -> int:  # type: ignore[no-untyped-def]
+    number = _unique("IT")
+    customer_id = gw.create_customer(
+        CustomerProfile(
+            number[:20],
+            "Integration Test",
+            f"{number.lower()}@example.com",
+            "+971500000000",
+            None,
+            None,
+            None,
+            datetime.now(tz=UTC),  # type: ignore[arg-type]
+        )
+    )
+    return int(
+        gw.open_account(
+            AccountProfile(
+                _unique("AEIT")[:34],
+                number,
+                AccountType.SAVINGS,
+                currency,
+                Decimal("0"),
+                Decimal(opening),
+                datetime.now(tz=UTC),
+            ),
+            customer_id,
+        )
+    )
+
+
+def test_posting_is_idempotent_and_signed(gateway) -> None:  # type: ignore[no-untyped-def]
+    account = _account(gateway)
+    op = PostTransaction(
+        _unique("R"), account, PostingKind.WITHDRAWAL, Decimal("40"), Channel.ATM, "it"
+    )
+    first = gateway.post_transaction(op)
+    replay = gateway.post_transaction(op)
+    assert first.balance_after == Decimal("60.0000")
+    assert replay.is_replay
+    assert replay.transaction_id == first.transaction_id
+    with pytest.raises(IdempotencyConflictError):
+        gateway.post_transaction(
+            PostTransaction(
+                op.reference, account, PostingKind.WITHDRAWAL, Decimal("41"), Channel.ATM, "it"
+            )
+        )
+
+
+def test_insufficient_funds_is_rejected(gateway) -> None:  # type: ignore[no-untyped-def]
+    account = _account(gateway)
+    with pytest.raises(InsufficientFundsError):
+        gateway.post_transaction(
+            PostTransaction(
+                _unique("R"), account, PostingKind.WITHDRAWAL, Decimal("100.01"), Channel.ATM, "it"
+            )
+        )
+
+
+def test_transfer_and_full_reversal(gateway) -> None:  # type: ignore[no-untyped-def]
+    a, b = _account(gateway), _account(gateway)
+    transfer = gateway.post_transfer(
+        PostTransfer(_unique("T"), a, b, Decimal("25"), Channel.ONLINE, "it")
+    )
+    assert transfer.status == "COMPLETED"
+    assert transfer.debit_transaction_id is not None
+
+    reversal = gateway.reverse_transaction(
+        ReverseTransaction(_unique("V"), transfer.debit_transaction_id, "it", "tester")
+    )
+    assert len(reversal.reversal_transaction_ids) == 2
+    with pytest.raises(NotReversibleError):
+        gateway.reverse_transaction(
+            ReverseTransaction(_unique("V"), transfer.debit_transaction_id, "it", "tester")
+        )
+
+
+def test_cross_currency_transfer_is_recorded_as_failed(gateway) -> None:  # type: ignore[no-untyped-def]
+    usd, eur = _account(gateway, "USD"), _account(gateway, "EUR")
+    op = PostTransfer(_unique("T"), usd, eur, Decimal("5"), Channel.ONLINE, "it")
+    with pytest.raises(CrossCurrencyTransferError):
+        gateway.post_transfer(op)
+    assert gateway.post_transfer(op).status == "FAILED"
+
+
+def test_opposite_concurrent_transfers_do_not_deadlock(settings: SqlServerSettings) -> None:
+    """A->B and B->A in parallel: ascending-id lock order must prevent deadlocks (error 1205)."""
+    from banking_cdc.generator.sqlserver import SqlServerGateway
+
+    try:
+        setup = SqlServerGateway(settings)
+    except Exception as exc:
+        pytest.skip(f"SQL Server not reachable: {exc}")
+    a, b = _account(setup, opening="10000"), _account(setup, opening="10000")
+    setup.close()
+    errors: list[BaseException] = []
+
+    def worker(source: int, target: int) -> None:
+        gw = SqlServerGateway(settings)
+        try:
+            for _ in range(50):
+                gw.post_transfer(
+                    PostTransfer(_unique("C"), source, target, Decimal("1"), Channel.ONLINE, "it")
+                )
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            gw.close()
+
+    threads = [threading.Thread(target=worker, args=pair) for pair in ((a, b), (b, a))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []

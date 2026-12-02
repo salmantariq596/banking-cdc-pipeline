@@ -1,0 +1,60 @@
+/*
+  050_security.sql: least-privilege logins.
+  Idempotent; re-running rotates passwords to the current .env values.
+  sqlcmd variables (supplied by scripts/db/init-source.sh): DEBEZIUM_DB_PASSWORD, APP_DB_PASSWORD
+
+    debezium     reads source tables and change tables (CDC gating role). No write access.
+    banking_app  data generator and simulator: EXECUTE on public procedures, SELECT on the few
+                 non-PII columns it needs to pick accounts. It cannot write tables directly, so
+                 every change goes through the procedures' business rules.
+*/
+SET NOCOUNT ON;
+USE master;
+GO
+
+IF SUSER_ID(N'debezium') IS NULL
+    CREATE LOGIN debezium WITH PASSWORD = N'$(DEBEZIUM_DB_PASSWORD)', DEFAULT_DATABASE = BankingDB, CHECK_POLICY = ON;
+ELSE
+    ALTER LOGIN debezium WITH PASSWORD = N'$(DEBEZIUM_DB_PASSWORD)';
+GO
+
+IF SUSER_ID(N'banking_app') IS NULL
+    CREATE LOGIN banking_app WITH PASSWORD = N'$(APP_DB_PASSWORD)', DEFAULT_DATABASE = BankingDB, CHECK_POLICY = ON;
+ELSE
+    ALTER LOGIN banking_app WITH PASSWORD = N'$(APP_DB_PASSWORD)';
+GO
+
+USE BankingDB;
+GO
+
+-- Debezium: snapshot reads and change-table reads. Exact grants are re-verified in Task 4.
+IF DATABASE_PRINCIPAL_ID(N'debezium') IS NULL
+    CREATE USER debezium FOR LOGIN debezium;
+GO
+ALTER ROLE cdc_reader ADD MEMBER debezium;
+GRANT SELECT ON SCHEMA::dbo TO debezium;
+GRANT SELECT ON SCHEMA::cdc TO debezium;
+GRANT VIEW DATABASE STATE TO debezium;
+GO
+
+-- Application: procedures only.
+IF DATABASE_PRINCIPAL_ID(N'app_executor') IS NULL
+    CREATE ROLE app_executor;
+GO
+GRANT EXECUTE ON dbo.sp_create_customer TO app_executor;
+GRANT EXECUTE ON dbo.sp_open_account TO app_executor;
+GRANT EXECUTE ON dbo.sp_process_transaction TO app_executor;
+GRANT EXECUTE ON dbo.sp_process_transfer TO app_executor;
+GRANT EXECUTE ON dbo.sp_reverse_transaction TO app_executor;
+GRANT EXECUTE ON dbo.sp_update_customer_contact TO app_executor;
+-- Column-level reads only, no PII.
+GRANT SELECT ON dbo.CUSTOMERS (customer_id) TO app_executor;
+GRANT SELECT ON dbo.ACCOUNTS (account_id, customer_id, account_type, currency, status, current_balance, credit_limit) TO app_executor;
+GRANT SELECT ON dbo.TRANSACTIONS (transaction_id, account_id, transaction_type, transaction_date, transfer_id, reversal_of_transaction_id) TO app_executor;
+GO
+
+IF DATABASE_PRINCIPAL_ID(N'banking_app') IS NULL
+    CREATE USER banking_app FOR LOGIN banking_app;
+GO
+ALTER ROLE app_executor ADD MEMBER banking_app;
+GO
