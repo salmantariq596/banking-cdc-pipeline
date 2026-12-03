@@ -212,3 +212,23 @@ def test_error_inside_a_group_rolls_back_the_whole_group(gateway) -> None:  # ty
     retried = gateway.post_transaction(deposit)
     assert not retried.is_replay
     assert retried.balance_after == Decimal("110.0000")
+
+
+def test_rejected_transfer_in_a_group_leaves_no_failed_row(gateway) -> None:  # type: ignore[no-untyped-def]
+    """Outside a group a rejected transfer is recorded as FAILED; inside one nothing persists."""
+    a, b = _account(gateway), _account(gateway)
+    transfer = PostTransfer(_unique("T"), a, b, Decimal("150"), Channel.ONLINE, "it")
+
+    def overdraw_in_group() -> None:
+        with gateway.transaction():
+            gateway.post_transfer(transfer)
+
+    with pytest.raises(InsufficientFundsError):
+        overdraw_in_group()
+    # No FAILED row was committed, so once funds exist the same reference completes normally.
+    gateway.post_transaction(
+        PostTransaction(_unique("G"), a, PostingKind.DEPOSIT, Decimal("100"), Channel.ATM, "it")
+    )
+    result = gateway.post_transfer(transfer)
+    assert result.status == "COMPLETED"
+    assert not result.is_replay

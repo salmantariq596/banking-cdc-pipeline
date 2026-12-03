@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Iterator
 from datetime import date
 from typing import Any
@@ -11,6 +12,8 @@ import pytest
 
 from banking_cdc.generator.memory import InMemoryBank
 from banking_cdc.generator.model import (
+    CustomerNotFoundError,
+    CustomerProfile,
     InsufficientFundsError,
     PostingResult,
     PostTransaction,
@@ -32,12 +35,19 @@ def _config(commit_every: int) -> SeedConfig:
 class RecordingBank:
     """Wraps InMemoryBank, counting transaction groups and optionally injecting failures."""
 
-    def __init__(self, fail_on_posting: int | None = None, failed_transfers: bool = False) -> None:
+    def __init__(
+        self,
+        fail_on_posting: int | None = None,
+        failed_transfers: bool = False,
+        fail_on_customer: int | None = None,
+    ) -> None:
         self.bank = InMemoryBank()
         self.groups = 0
         self.postings = 0
+        self.customers = 0
         self._fail_on_posting = fail_on_posting
         self._failed_transfers = failed_transfers
+        self._fail_on_customer = fail_on_customer
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self.bank, name)
@@ -46,6 +56,12 @@ class RecordingBank:
     def transaction(self) -> Iterator[None]:
         self.groups += 1
         yield
+
+    def create_customer(self, customer: CustomerProfile) -> int:
+        self.customers += 1
+        if self.customers == self._fail_on_customer:
+            raise CustomerNotFoundError("injected rejection")
+        return self.bank.create_customer(customer)
 
     def post_transaction(self, op: PostTransaction) -> PostingResult:
         self.postings += 1
@@ -94,9 +110,16 @@ def test_one_transaction_is_opened_per_group() -> None:
     assert bank.groups == customer_groups + account_groups + history_groups
 
 
-def test_rejection_aborts_a_batched_seed_and_names_the_resume_step() -> None:
+def test_rejection_aborts_a_batched_seed_and_names_the_operation_and_resume_step() -> None:
     bank = RecordingBank(fail_on_posting=5)
-    with pytest.raises(SeedAbortedError, match="Re-run with the same --seed and --end-date"):
+    with pytest.raises(SeedAbortedError, match="Re-run with the same --seed and --end-date") as err:
+        run_seed(bank, _config(10), progress_every=0)  # type: ignore[arg-type]
+    assert re.search(r"Operation [A-Z]+-S11-\d{10} rejected", str(err.value))
+
+
+def test_a_rejected_customer_aborts_the_seed_cleanly() -> None:
+    bank = RecordingBank(fail_on_customer=3)
+    with pytest.raises(SeedAbortedError, match="error 50030"):
         run_seed(bank, _config(10), progress_every=0)  # type: ignore[arg-type]
 
 
@@ -106,7 +129,14 @@ def test_rejection_is_counted_and_skipped_when_committing_each_operation() -> No
     assert report.rejections == {50003: 1}
 
 
-def test_a_planned_transfer_reported_as_failed_aborts_the_seed() -> None:
+def test_a_planned_transfer_reported_as_failed_aborts_a_batched_seed() -> None:
     bank = RecordingBank(failed_transfers=True)
     with pytest.raises(SeedAbortedError, match="diverged from the plan"):
-        run_seed(bank, _config(1), progress_every=0)  # type: ignore[arg-type]
+        run_seed(bank, _config(10), progress_every=0)  # type: ignore[arg-type]
+
+
+def test_failed_transfer_replay_counts_as_a_rejection_when_committing_each_op() -> None:
+    bank = RecordingBank(failed_transfers=True)
+    report = run_seed(bank, _config(1), progress_every=0)  # type: ignore[arg-type]
+    assert report.operations["transfer"] == 0
+    assert report.rejections[50000] > 0

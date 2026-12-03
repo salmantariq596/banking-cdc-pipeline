@@ -41,7 +41,17 @@ _T = TypeVar("_T")
 
 
 class SeedAbortedError(RuntimeError):
-    """The seed stopped because the database disagreed with the plan; re-run to resume."""
+    """The seed stopped because the database disagreed with the plan."""
+
+
+class TransferNotCompletedError(BankingError):
+    """A planned transfer exists in the database but is not COMPLETED.
+
+    Seen on replay when an earlier run recorded the transfer as FAILED (rejected).
+    """
+
+
+_RESUME_HINT = "Re-run with the same --seed and --end-date to resume."
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,8 +102,9 @@ def run_seed(
     """Load customers, accounts and history through ``gateway``. Returns counts for verification.
 
     Raises:
-        SeedAbortedError: when batching is on and an operation is rejected, or the database
-            reports a planned operation as failed. Committed groups stay; re-run to resume.
+        SeedAbortedError: when a customer or account is rejected, or when batching is on and a
+            history operation is rejected (with ``commit_every=1`` history rejections are counted
+            in the report instead). Committed groups stay; re-run to resume.
     """
     started = time.monotonic()
     report = SeedReport()
@@ -107,9 +118,16 @@ def run_seed(
     customers = profiles.generate_customers(config.customers, rng, faker, history_start)
     customer_ids: dict[str, int] = {}
     for customer_group in chunks(customers, config.commit_every):
-        with gateway.transaction():
-            for customer in customer_group:
-                customer_ids[customer.customer_number] = gateway.create_customer(customer)
+        try:
+            with gateway.transaction():
+                for customer in customer_group:
+                    customer_ids[customer.customer_number] = gateway.create_customer(customer)
+        except BankingError as exc:
+            # customer_number is not PII; it identifies the planned row for the operator.
+            raise SeedAbortedError(
+                f"Customer {customer.customer_number} rejected with error {exc.code} ({exc}). "
+                f"{_RESUME_HINT}"
+            ) from exc
     report.customers = len(customer_ids)
     logger.info("customers loaded", extra={"count": report.customers})
 
@@ -118,16 +136,24 @@ def run_seed(
     opening: dict[int, Decimal] = {}
     # Open accounts in opened_at order so each opening deposit is the account's first posting.
     ordered = sorted(account_profiles, key=lambda a: (a.opened_at, a.account_number))
-    for account_group in chunks(ordered, config.commit_every):
-        with gateway.transaction():
-            for profile in account_group:
-                account_id = gateway.open_account(profile, customer_ids[profile.customer_number])
-                refs.append(
-                    AccountRef(
-                        account_id, profile.currency, profile.account_type, profile.credit_limit
+    for position, account_group in enumerate(chunks(ordered, config.commit_every)):
+        try:
+            with gateway.transaction():
+                for profile in account_group:
+                    customer_id = customer_ids[profile.customer_number]
+                    account_id = gateway.open_account(profile, customer_id)
+                    refs.append(
+                        AccountRef(
+                            account_id, profile.currency, profile.account_type, profile.credit_limit
+                        )
                     )
-                )
-                opening[account_id] = profile.opening_deposit
+                    opening[account_id] = profile.opening_deposit
+        except BankingError as exc:
+            # account_number is PII (AGENTS.md rule 8): identify the group by position only.
+            raise SeedAbortedError(
+                f"Account group {position + 1} rejected with error {exc.code} ({exc}). "
+                f"{_RESUME_HINT}"
+            ) from exc
     report.accounts = len(refs)
     logger.info("accounts loaded", extra={"count": report.accounts})
 
@@ -141,17 +167,22 @@ def run_seed(
                 for op in op_group:
                     _execute(gateway, op, transaction_ids, report)
         except BankingError as exc:
+            # ``op`` is the operation that raised: the loop stops at the first error.
             if config.commit_every > 1:
+                next_step = (
+                    "The database has diverged from the plan; reset it (make clean) and seed again."
+                    if isinstance(exc, TransferNotCompletedError)
+                    else _RESUME_HINT
+                )
                 raise SeedAbortedError(
-                    f"Operation rejected with error {exc.code} ({exc}); the group of "
-                    f"{len(op_group)} operations was rolled back. Re-run with the same --seed and "
-                    "--end-date to resume."
+                    f"Operation {op.reference} rejected with error {exc.code} ({exc}); the group "
+                    f"of {len(op_group)} operations was rolled back. {next_step}"
                 ) from exc
             report.rejections[exc.code] += 1
             if sum(report.rejections.values()) <= 10:
                 logger.warning(
                     "planned operation rejected",
-                    extra={"code": exc.code, "reference": op_group[0].reference, "error": str(exc)},
+                    extra={"code": exc.code, "reference": op.reference, "error": str(exc)},
                 )
         if progress_every and report.total_operations >= next_progress:
             logger.info("history progress", extra={"operations": report.total_operations})
@@ -176,10 +207,9 @@ def _execute(
     elif isinstance(op, PostTransfer):
         transfer = gateway.post_transfer(op)
         if transfer.status != "COMPLETED":
-            # e.g. a replay of a transfer that an earlier, diverged run recorded as FAILED.
-            raise SeedAbortedError(
-                f"Planned transfer {op.reference} is {transfer.status} in the database; the "
-                "database has diverged from the plan."
+            # A replay of a transfer that an earlier per-operation run recorded as FAILED.
+            raise TransferNotCompletedError(
+                f"planned transfer is {transfer.status} in the database"
             )
         report.operations["transfer"] += 1
         report.replays += int(transfer.is_replay)
