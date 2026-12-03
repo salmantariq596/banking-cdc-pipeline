@@ -17,6 +17,9 @@ versioning: [SemVer](https://semver.org/).
   gate action, CodeRabbit config, Dependabot, issue/PR templates, ruleset and label scripts.
 
 ### Fixed
+- `banking-seed` groups operations into batched transactions (`--commit-every`, default 500).
+  On a Docker host where each commit's log flush took ~240 ms, the full history load would
+  have taken ~13 hours; every operation still runs through the same stored procedures.
 - Task 1 scaffold: Makefile without tab indentation, UTF-8 BOMs and mixed line endings, wrong
   Compose volume paths, Kafka Connect without the Avro converter, SQL Server init scripts that
   never ran, broken SQL Server healthcheck, Prometheus scraping a JMX port, hard-coded default

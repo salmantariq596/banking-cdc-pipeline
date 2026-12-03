@@ -2,6 +2,12 @@
 
 Resumable: every identifier and reference is derived from the seed, so re-running with the same
 ``seed`` and ``end_date`` replays already-applied operations as no-ops (procedure idempotency).
+
+Batched commits: operations are grouped ``commit_every`` at a time into one database transaction.
+Every operation still runs through the same stored procedure (locks, balance checks,
+idempotency); only the commit is shared. A per-operation commit is dominated by log-flush latency,
+which on some Docker hosts is hundreds of milliseconds. With batching, any rejection rolls back the
+whole group, so the seed stops and a re-run resumes from the last committed group.
 """
 
 from __future__ import annotations
@@ -10,10 +16,13 @@ import logging
 import random
 import time
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from datetime import time as dtime
 from decimal import Decimal
+from itertools import islice
+from typing import TypeVar
 
 from banking_cdc.generator import profiles
 from banking_cdc.generator.gateway import BankingGateway
@@ -28,6 +37,12 @@ from banking_cdc.generator.model import (
 
 logger = logging.getLogger(__name__)
 
+_T = TypeVar("_T")
+
+
+class SeedAbortedError(RuntimeError):
+    """The seed stopped because the database disagreed with the plan; re-run to resume."""
+
 
 @dataclass(frozen=True, slots=True)
 class SeedConfig:
@@ -38,12 +53,15 @@ class SeedConfig:
     max_per_day: int = 5_000
     seed: int = 42
     end_date: date | None = None  # history covers [end_date - days, end_date); default today (UTC)
+    commit_every: int = 500  # operations per database transaction; 1 = commit each operation
 
     def __post_init__(self) -> None:
         if self.customers <= 0 or self.days <= 0:
             raise ValueError("customers and days must be positive")
         if not 0 < self.min_per_day <= self.max_per_day:
             raise ValueError("require 0 < min_per_day <= max_per_day")
+        if self.commit_every < 1:
+            raise ValueError("commit_every must be at least 1")
 
 
 @dataclass(slots=True)
@@ -61,10 +79,22 @@ class SeedReport:
         return sum(self.operations.values())
 
 
+def chunks(items: Iterable[_T], size: int) -> Iterator[list[_T]]:
+    """Yield consecutive lists of at most ``size`` items, without materializing ``items``."""
+    iterator = iter(items)
+    while chunk := list(islice(iterator, size)):
+        yield chunk
+
+
 def run_seed(
     gateway: BankingGateway, config: SeedConfig, progress_every: int = 10_000
 ) -> SeedReport:
-    """Load customers, accounts and history through ``gateway``. Returns counts for verification."""
+    """Load customers, accounts and history through ``gateway``. Returns counts for verification.
+
+    Raises:
+        SeedAbortedError: when batching is on and an operation is rejected, or the database
+            reports a planned operation as failed. Committed groups stay; re-run to resume.
+    """
     started = time.monotonic()
     report = SeedReport()
     rng = random.Random(config.seed)
@@ -75,7 +105,11 @@ def run_seed(
     history_start = datetime.combine(history_start_date, dtime.min, tzinfo=UTC)
 
     customers = profiles.generate_customers(config.customers, rng, faker, history_start)
-    customer_ids = {c.customer_number: gateway.create_customer(c) for c in customers}
+    customer_ids: dict[str, int] = {}
+    for customer_group in chunks(customers, config.commit_every):
+        with gateway.transaction():
+            for customer in customer_group:
+                customer_ids[customer.customer_number] = gateway.create_customer(customer)
     report.customers = len(customer_ids)
     logger.info("customers loaded", extra={"count": report.customers})
 
@@ -83,29 +117,45 @@ def run_seed(
     refs: list[AccountRef] = []
     opening: dict[int, Decimal] = {}
     # Open accounts in opened_at order so each opening deposit is the account's first posting.
-    for profile in sorted(account_profiles, key=lambda a: (a.opened_at, a.account_number)):
-        account_id = gateway.open_account(profile, customer_ids[profile.customer_number])
-        refs.append(
-            AccountRef(account_id, profile.currency, profile.account_type, profile.credit_limit)
-        )
-        opening[account_id] = profile.opening_deposit
+    ordered = sorted(account_profiles, key=lambda a: (a.opened_at, a.account_number))
+    for account_group in chunks(ordered, config.commit_every):
+        with gateway.transaction():
+            for profile in account_group:
+                account_id = gateway.open_account(profile, customer_ids[profile.customer_number])
+                refs.append(
+                    AccountRef(
+                        account_id, profile.currency, profile.account_type, profile.credit_limit
+                    )
+                )
+                opening[account_id] = profile.opening_deposit
     report.accounts = len(refs)
     logger.info("accounts loaded", extra={"count": report.accounts})
 
     planner = HistoryPlanner(refs, opening, rng, run_id=f"S{config.seed}")
     transaction_ids: dict[str, int] = {}
-    for op in planner.plan(history_start_date, config.days, config.min_per_day, config.max_per_day):
+    next_progress = progress_every
+    plan = planner.plan(history_start_date, config.days, config.min_per_day, config.max_per_day)
+    for op_group in chunks(plan, config.commit_every):
         try:
-            _execute(gateway, op, transaction_ids, report)
+            with gateway.transaction():
+                for op in op_group:
+                    _execute(gateway, op, transaction_ids, report)
         except BankingError as exc:
+            if config.commit_every > 1:
+                raise SeedAbortedError(
+                    f"Operation rejected with error {exc.code} ({exc}); the group of "
+                    f"{len(op_group)} operations was rolled back. Re-run with the same --seed and "
+                    "--end-date to resume."
+                ) from exc
             report.rejections[exc.code] += 1
             if sum(report.rejections.values()) <= 10:
                 logger.warning(
                     "planned operation rejected",
-                    extra={"code": exc.code, "reference": op.reference, "error": str(exc)},
+                    extra={"code": exc.code, "reference": op_group[0].reference, "error": str(exc)},
                 )
-        if progress_every and report.total_operations % progress_every == 0:
+        if progress_every and report.total_operations >= next_progress:
             logger.info("history progress", extra={"operations": report.total_operations})
+            next_progress += progress_every
 
     report.expected_balances = dict(planner.balances)
     report.elapsed_seconds = round(time.monotonic() - started, 2)
@@ -125,6 +175,12 @@ def _execute(
         report.replays += int(result.is_replay)
     elif isinstance(op, PostTransfer):
         transfer = gateway.post_transfer(op)
+        if transfer.status != "COMPLETED":
+            # e.g. a replay of a transfer that an earlier, diverged run recorded as FAILED.
+            raise SeedAbortedError(
+                f"Planned transfer {op.reference} is {transfer.status} in the database; the "
+                "database has diverged from the plan."
+            )
         report.operations["transfer"] += 1
         report.replays += int(transfer.is_replay)
     else:

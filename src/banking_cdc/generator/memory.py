@@ -7,7 +7,9 @@ Thread-safe: one lock serializes all operations (correctness over throughput).
 
 from __future__ import annotations
 
+import contextlib
 import threading
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -297,6 +299,12 @@ class InMemoryBank:
     def list_customer_ids(self) -> list[int]:
         with self._lock:
             return list(self._customers)
+
+    @contextlib.contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Grouping is a no-op here: the in-memory bank cannot roll back, which is acceptable
+        because the seed aborts on any error inside a group and the bank is discarded."""
+        yield
 
     def close(self) -> None:
         """Nothing to release."""
