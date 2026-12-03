@@ -1,0 +1,41 @@
+{
+  "connector.class": "io.debezium.connector.sqlserver.SqlServerConnector",
+  "tasks.max": "1",
+
+  "database.hostname": "sqlserver",
+  "database.port": "1433",
+  "database.user": "debezium",
+  "database.password": "${env:DEBEZIUM_DB_PASSWORD}",
+  "database.names": "BankingDB",
+  "database.encrypt": "true",
+  "database.trustServerCertificate": "true",
+
+  "topic.prefix": "banking",
+  "table.include.list": "dbo.CUSTOMERS,dbo.ACCOUNTS,dbo.TRANSACTIONS,dbo.TRANSFERS,dbo.REVERSALS",
+
+  "snapshot.mode": "initial",
+  "snapshot.isolation.mode": "snapshot",
+  "provide.transaction.metadata": "true",
+  "tombstones.on.delete": "true",
+  "decimal.handling.mode": "precise",
+
+  "poll.interval.ms": "100",
+  "max.batch.size": "2048",
+  "max.queue.size": "8192",
+  "heartbeat.interval.ms": "10000",
+
+  "schema.history.internal.kafka.bootstrap.servers": "kafka:29092",
+  "schema.history.internal.kafka.topic": "banking.schema-history",
+
+  "key.converter": "io.confluent.connect.avro.AvroConverter",
+  "key.converter.schema.registry.url": "http://schema-registry:8081",
+  "value.converter": "io.confluent.connect.avro.AvroConverter",
+  "value.converter.schema.registry.url": "http://schema-registry:8081",
+
+  "topic.creation.default.replication.factor": "1",
+  "topic.creation.default.partitions": "3",
+  "topic.creation.default.cleanup.policy": "delete",
+  "topic.creation.default.retention.ms": "604800000",
+
+  "errors.tolerance": "none"
+}

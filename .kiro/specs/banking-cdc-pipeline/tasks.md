@@ -45,7 +45,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 
 ### Phase 2: CDC Pipeline - Bronze Layer
 
-- [ ] 4. Debezium SQL Server Connector Setup
+- [x] 4. Debezium SQL Server Connector Setup
   - Create connector configuration JSON: `debezium-sqlserver-connector.json` with connector class, database connection, topic prefix "banking"
   - Configure table.include.list: `dbo.CUSTOMERS,dbo.ACCOUNTS,dbo.TRANSACTIONS,dbo.TRANSFERS,dbo.REVERSALS`
   - Configure Avro serialization: key.converter and value.converter = `io.confluent.connect.avro.AvroConverter`, schema.registry.url
@@ -54,6 +54,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Deploy connector via Kafka Connect REST API: `POST http://kafka-connect:8083/connectors`
   - **Verification**: Check connector status `GET /connectors/banking-sqlserver-connector/status` = RUNNING, Kafka topics created (banking.dbo.CUSTOMERS, etc.), Schema Registry has 5+ schemas, initial snapshot complete (use `kafka-console-consumer` to verify messages)
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.1_
+  - **Status (2026-12-03): implemented and verified.** `connectors/debezium-sqlserver-connector.json`, `make connector-deploy` (validate + idempotent PUT + wait for RUNNING), guide `docs/guides/cdc-connector.md`. Amended per ADR-0005: topics are `banking.BankingDB.dbo.<TABLE>` (Debezium 3.x naming), `tasks.max = 1` (one task per database), `poll.interval.ms = 100` and capture job `pollinginterval = 0` for R-2.4, snapshot isolation for the initial snapshot, heartbeat 10 s, 7-day topic retention. **Verified:** connector and task RUNNING; snapshot counts equal topic offsets for all 5 tables (10,058 / 20,058 / 329,685 / 58,358 / 5,150); 10 Avro subjects registered; `c`/`u`/`d` events with before/after images and a tombstone after delete; `banking.transaction` BEGIN/END events; commit-to-Kafka p50 ~0.4 s, p95 0.7-1.3 s (was 1-5 s before tuning; tail bound by host disk flush).
 
 - [ ] 5. Landing Zone - Kafka to Parquet Sink
   - Create directory structure: `/data/bronze/table_name=<TABLE>/event_date=<DATE>`

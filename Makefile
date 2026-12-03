@@ -11,12 +11,14 @@ export MSYS_NO_PATHCONV := 1
 PYTHON ?= $(if $(shell command -v py 2>/dev/null),py -3.12,python3)
 VENV_BIN := $(if $(wildcard .venv/Scripts),.venv/Scripts,.venv/bin)
 COMPOSE := docker compose --env-file .env -f infra/docker/docker-compose.yml
+CONNECTOR := banking-sqlserver-connector
 TPS ?= 100
 DURATION ?= 60
 WORKERS ?= 8
 
 .PHONY: help setup lint format typecheck test test-integration check env-check \
-        up up-monitoring down clean logs status restart-service db-init seed simulate
+        up up-monitoring down clean logs status restart-service db-init seed simulate \
+        connector-deploy connector-status
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -90,3 +92,12 @@ seed: ## Load 10k customers, 20k accounts, 90 days of history (override with ARG
 
 simulate: ## Live activity: make simulate TPS=100 DURATION=60 WORKERS=8
 	$(VENV_BIN)/banking-simulate --tps $(TPS) --duration $(DURATION) --workers $(WORKERS)
+
+# --- CDC -----------------------------------------------------------------------------------
+
+connector-deploy: ## Create or update the Debezium SQL Server connector and wait until RUNNING
+	PYTHON=$(VENV_BIN)/python bash scripts/connect/deploy-connector.sh $(CONNECTOR) \
+		connectors/debezium-sqlserver-connector.json
+
+connector-status: ## Show the Debezium connector and task status
+	curl -sS http://localhost:8083/connectors/$(CONNECTOR)/status | $(VENV_BIN)/python -m json.tool

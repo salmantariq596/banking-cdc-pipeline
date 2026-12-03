@@ -5,7 +5,9 @@
 
   Access to change data is gated by the cdc_reader role (the Debezium login joins it in 050).
   Change-table retention is 7 days (default is 3), so reconciliation can look back a full week.
-  Requirements: R-2.1, R-2.2, R-2.3. Design review B15, C9.
+  The capture job scans the log continuously (pollinginterval 0, default 5 s): with the default,
+  commit-to-Kafka latency was 1-5 s; with 0 it is p95 ~0.7 s (R-2.4). Idle CPU did not change.
+  Requirements: R-2.1, R-2.2, R-2.3, R-2.4. Design review B15, C9.
 */
 SET NOCOUNT ON;
 USE BankingDB;
@@ -50,4 +52,43 @@ GO
 
 -- Keep change rows for 7 days (value in minutes).
 EXEC sys.sp_cdc_change_job @job_type = N'cleanup', @retention = 10080;
+GO
+
+-- Continuous log scanning for sub-second CDC latency. Job parameters only take effect after a
+-- restart; sp_cdc_stop_job is asynchronous, so wait for the job to stop before starting it again.
+IF EXISTS (
+    SELECT 1 FROM msdb.dbo.cdc_jobs
+    WHERE database_id = DB_ID() AND job_type = N'capture' AND pollinginterval <> 0
+)
+BEGIN
+    PRINT 'Setting the capture job to scan continuously (pollinginterval = 0)';
+    EXEC sys.sp_cdc_change_job @job_type = N'capture', @pollinginterval = 0;
+
+    DECLARE @job_id UNIQUEIDENTIFIER =
+        (SELECT job_id FROM msdb.dbo.cdc_jobs WHERE database_id = DB_ID() AND job_type = N'capture');
+    DECLARE @running BIT = IIF(EXISTS (
+        SELECT 1 FROM msdb.dbo.sysjobactivity
+        WHERE job_id = @job_id
+          AND session_id = (SELECT MAX(session_id) FROM msdb.dbo.syssessions)
+          AND start_execution_date IS NOT NULL AND stop_execution_date IS NULL
+    ), 1, 0);
+
+    IF @running = 1
+    BEGIN
+        EXEC sys.sp_cdc_stop_job @job_type = N'capture';
+        DECLARE @waited INT = 0;
+        WHILE @waited < 60 AND EXISTS (
+            SELECT 1 FROM msdb.dbo.sysjobactivity
+            WHERE job_id = @job_id
+              AND session_id = (SELECT MAX(session_id) FROM msdb.dbo.syssessions)
+              AND start_execution_date IS NOT NULL AND stop_execution_date IS NULL
+        )
+        BEGIN
+            WAITFOR DELAY '00:00:01';
+            SET @waited += 1;
+        END
+    END
+
+    EXEC sys.sp_cdc_start_job @job_type = N'capture';
+END
 GO
