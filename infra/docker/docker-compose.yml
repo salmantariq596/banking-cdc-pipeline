@@ -167,7 +167,7 @@ services:
 
   # Warehouse. Bootstrap SQL (schemas, roles) runs once on first start of an empty volume.
   postgres:
-    image: postgres:17.12
+    image: postgres:19.0
     container_name: banking-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
