@@ -15,12 +15,12 @@ R-2.4 requires a change to reach Kafka within 1 second; with SQL Server's defaul
 
 ## Decision
 1. **Topics:** `banking.BankingDB.dbo.<TABLE>` for the five tables (Debezium 3.x default naming, no
-   rename transform). Also `banking.transaction` (transaction BEGIN/END metadata), `banking` (schema
-   changes), `banking.schema-history` (internal) and `__debezium-heartbeat.banking` (every 10 s).
+   rename transform). Also `banking` (schema changes), `banking.schema-history` (internal) and
+   `__debezium-heartbeat.banking` (every 10 s).
 2. **Keys:** the table primary key (Avro). Ordering is guaranteed per row, not per account;
    consumers that need per-account order (fraud velocity rules) re-key by `account_id`, and Silver
    orders by `source.commit_lsn`, `source.change_lsn`, `source.event_serial_no`.
-3. **Values:** standard Debezium envelope (`before`, `after`, `source`, `op`, `ts_ms`, `transaction`)
+3. **Values:** standard Debezium envelope (`before`, `after`, `source`, `op`, `ts_ms`)
    in Avro via Schema Registry. Money (`DECIMAL(19,4)`) uses `decimal.handling.mode = precise`:
    Avro `bytes` with logical type `decimal(19,4)`, never a float (AGENTS.md rule 1).
 4. **Deletes:** an `op = d` event with the full `before` image, followed by a tombstone
@@ -31,7 +31,16 @@ R-2.4 requires a change to reach Kafka within 1 second; with SQL Server's defaul
 6. **Latency:** CDC capture job `pollinginterval = 0` (continuous log scan, set in
    `sql/source/040_cdc.sql`) and Debezium `poll.interval.ms = 100`. `tasks.max = 1`, because the
    SQL Server connector runs one task per database.
-7. **Failure policy:** `errors.tolerance = none`. A source connector cannot route failures to a
+7. **Transaction metadata (R-2.6):** every event carries `source.commit_lsn`, the SQL Server
+   transaction identifier shared by all rows of one transaction, and `source.ts_ms`, the commit time.
+   `provide.transaction.metadata` (BEGIN/END events on `banking.transaction`) is **off**: in Debezium
+   3.7.1, a task restarted while its offset is inside a transaction fails with a
+   `NullPointerException` on the next change ([debezium/dbz#2995](https://github.com/debezium/dbz/issues/2995),
+   fix [debezium#8386](https://github.com/debezium/debezium/pull/8386) unmerged on 2026-12-03). It
+   happened here once during deployment and again in 2 deliberate restart-then-write rounds;
+   with the setting off, 6 of 6 such rounds passed. Turn it back on in the
+   Debezium upgrade that ships the fix, if per-transaction event counts are needed.
+8. **Failure policy:** `errors.tolerance = none`. A source connector cannot route failures to a
    dead-letter topic; for a ledger, stopping loudly is better than silently skipping a change.
 
 ## Consequences

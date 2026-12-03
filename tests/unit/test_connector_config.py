@@ -41,7 +41,8 @@ def test_captures_exactly_the_core_tables(config: dict[str, str]) -> None:
         ("topic.prefix", "banking"),  # topic names are a downstream contract
         ("decimal.handling.mode", "precise"),  # money is never a float
         ("tombstones.on.delete", "true"),
-        ("provide.transaction.metadata", "true"),
+        # Off until debezium/dbz#2995 ships: on restart mid-transaction the task fails (ADR-0005).
+        ("provide.transaction.metadata", "false"),
         ("errors.tolerance", "none"),  # never skip a ledger change silently
         ("topic.creation.default.retention.ms", "604800000"),  # R-3.2: 7 days
     ],

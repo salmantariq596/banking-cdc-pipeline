@@ -15,7 +15,7 @@
 
   "snapshot.mode": "initial",
   "snapshot.isolation.mode": "snapshot",
-  "provide.transaction.metadata": "true",
+  "provide.transaction.metadata": "false",
   "tombstones.on.delete": "true",
   "decimal.handling.mode": "precise",
 

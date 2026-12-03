@@ -38,37 +38,59 @@ echo ">> deploying $name"
 curl -sS --fail-with-body -X PUT -H 'Content-Type: application/json' \
   --data @"$config" "$connect_url/connectors/$name/config" >/dev/null
 
-echo ">> waiting for $name to be RUNNING (up to ${timeout_seconds}s)"
-deadline=$((SECONDS + timeout_seconds))
-while ((SECONDS < deadline)); do
-  status=$(curl -sS "$connect_url/connectors/$name/status" || true)
-  state=$("$py" -c '
-import json, sys
-try:
-    s = json.load(sys.stdin)
-except ValueError:
-    print("PENDING"); sys.exit()
-states = [s.get("connector", {}).get("state", "PENDING")] + [t["state"] for t in s.get("tasks", [])]
-if "FAILED" in states:
-    print("FAILED")
-elif s.get("tasks") and all(x == "RUNNING" for x in states):
-    print("RUNNING")
-else:
-    print("PENDING")
-' <<<"$status")
-  case "$state" in
-    RUNNING) echo ">> $name is RUNNING"; exit 0 ;;
-    FAILED)
-      echo "$name FAILED:" >&2
-      "$py" -c '
-import json, sys
-s = json.load(sys.stdin)
-for t in s.get("tasks", []):
-    print((t.get("trace") or "")[:2000], file=sys.stderr)
-' <<<"$status"
-      exit 1 ;;
-  esac
-  sleep 2
-done
-echo "Timed out waiting for $name" >&2
-exit 1
+echo ">> waiting for $name to run the new config (up to ${timeout_seconds}s)"
+# PUT returns before Connect restarts the connector, so a status read right away can still show
+# the previous version as RUNNING. Success therefore needs (1) every task running the config from
+# the file and (2) RUNNING on several polls in a row, so a task that fails just after start is
+# caught.
+"$py" - "$connect_url" "$name" "$config" "$timeout_seconds" <<'PY'
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+
+url, name, config_path, timeout = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+with open(config_path, encoding="utf-8") as f:
+    wanted = json.load(f)
+STABLE_POLLS, INTERVAL = 3, 2.0
+
+
+def get(path: str) -> object | None:
+    """GET JSON; None for 404 (not created yet). Other HTTP or connection errors stop the script."""
+    try:
+        with urllib.request.urlopen(f"{url}{path}", timeout=10) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        sys.exit(f"Connect returned HTTP {exc.code} for {path}: {exc.read().decode()[:500]}")
+    except urllib.error.URLError as exc:
+        sys.exit(f"Cannot reach Kafka Connect at {url}: {exc.reason}")
+
+
+deadline, stable, status = time.monotonic() + timeout, 0, None
+while time.monotonic() < deadline:
+    tasks = get(f"/connectors/{name}/tasks") or []
+    current = bool(tasks) and all(
+        all(task["config"].get(k) == v for k, v in wanted.items() if k != "tasks.max")
+        for task in tasks
+    )
+    status = get(f"/connectors/{name}/status") or {}
+    states = [status.get("connector", {}).get("state")] + [x["state"] for x in status.get("tasks", [])]
+    if "FAILED" in states:
+        print(f"{name} FAILED:", file=sys.stderr)
+        for part in [status.get("connector", {})] + status.get("tasks", []):
+            if part.get("trace"):
+                print(part["trace"][:2000], file=sys.stderr)
+        sys.exit(1)
+    ok = current and status.get("tasks") and all(s == "RUNNING" for s in states)
+    stable = stable + 1 if ok else 0
+    if stable >= STABLE_POLLS:
+        print(f">> {name} is RUNNING with the new config")
+        sys.exit(0)
+    time.sleep(INTERVAL)
+
+print(f"Timed out waiting for {name}. Last status: {json.dumps(status)[:1000]}", file=sys.stderr)
+sys.exit(1)
+PY
