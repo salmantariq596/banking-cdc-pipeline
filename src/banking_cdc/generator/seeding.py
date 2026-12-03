@@ -170,7 +170,8 @@ def run_seed(
             # ``op`` is the operation that raised: the loop stops at the first error.
             if config.commit_every > 1:
                 next_step = (
-                    "The database has diverged from the plan; reset it (make clean) and seed again."
+                    "The database has diverged from the plan; rebuild it (make clean, make up, "
+                    "make db-init) and seed again."
                     if isinstance(exc, TransferNotCompletedError)
                     else _RESUME_HINT
                 )
