@@ -6,7 +6,8 @@ Every statement is parameterized.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import contextlib
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -66,6 +67,30 @@ class SqlServerGateway:
             login_timeout=10,
             timeout=30,
         )
+
+    @contextlib.contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Run the block's procedure calls in one database transaction (one log flush).
+
+        The procedures' own BEGIN/COMMIT nest inside it. A procedure error rolls the whole group
+        back (SET XACT_ABORT ON), and the commit refuses to run if that already happened, so a
+        rolled-back group can never be reported as committed.
+        """
+        self._execute_control("BEGIN TRANSACTION")
+        try:
+            yield
+        except BaseException:
+            with contextlib.suppress(pymssql.Error):  # keep the original error
+                self._execute_control("IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION")
+            raise
+        self._execute_control(
+            "IF @@TRANCOUNT = 0 THROW 50091, 'The batch transaction was rolled back.', 1; "
+            "COMMIT TRANSACTION"
+        )
+
+    def _execute_control(self, sql: str) -> None:
+        with self._conn.cursor() as cursor:
+            cursor.execute(sql)
 
     def _call(self, sql: str, params: Sequence[Any]) -> list[tuple[Any, ...]]:
         try:

@@ -14,6 +14,10 @@
   Every public procedure returns exactly one result set describing the outcome, including on
   idempotent replay (is_replay = 1).
 
+  Procedures may run inside a caller's transaction (the seed batches commits). Their own
+  BEGIN/COMMIT then nests, and any error is re-thrown with no local handling: the caller's whole
+  unit rolls back (SET XACT_ABORT ON), so no partial work or FAILED-transfer row is committed.
+
   Error numbers (THROW):
     50001 account not found              50002 account closed / frozen for debits
     50003 insufficient funds             50004 posting earlier than the account's latest transaction
@@ -117,6 +121,10 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+    -- Inside a caller's transaction (batched load), errors are re-thrown untouched: the caller
+    -- owns the rollback, and nothing (replay lookup, FAILED row) may run outside its unit.
+    DECLARE @caller_owns_transaction BIT = IIF(@@TRANCOUNT > 0, 1, 0);
+
     IF @customer_number IS NULL OR LEN(@customer_number) = 0
         THROW 50010, 'customer_number is required.', 1;
 
@@ -140,6 +148,8 @@ BEGIN
         SET @customer_id = CAST(SCOPE_IDENTITY() AS BIGINT);
     END TRY
     BEGIN CATCH
+        IF @caller_owns_transaction = 1
+            THROW;
         -- A concurrent call with the same customer_number won the race: treat as a replay.
         IF ERROR_NUMBER() IN (2601, 2627)
            AND EXISTS (SELECT 1 FROM dbo.CUSTOMERS WHERE customer_number = @customer_number)
@@ -168,6 +178,10 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+
+    -- Inside a caller's transaction (batched load), errors are re-thrown untouched: the caller
+    -- owns the rollback, and nothing (replay lookup, FAILED row) may run outside its unit.
+    DECLARE @caller_owns_transaction BIT = IIF(@@TRANCOUNT > 0, 1, 0);
 
     IF @account_number IS NULL OR LEN(@account_number) = 0
         THROW 50010, 'account_number is required.', 1;
@@ -214,6 +228,8 @@ BEGIN
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
+        IF @caller_owns_transaction = 1
+            THROW;
         IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
         IF ERROR_NUMBER() IN (2601, 2627)
            AND EXISTS (SELECT 1 FROM dbo.ACCOUNTS WHERE account_number = @account_number)
@@ -242,6 +258,10 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+
+    -- Inside a caller's transaction (batched load), errors are re-thrown untouched: the caller
+    -- owns the rollback, and nothing (replay lookup, FAILED row) may run outside its unit.
+    DECLARE @caller_owns_transaction BIT = IIF(@@TRANCOUNT > 0, 1, 0);
 
     IF @transaction_reference IS NULL OR LEN(@transaction_reference) = 0
         THROW 50010, 'transaction_reference is required.', 1;
@@ -283,6 +303,8 @@ BEGIN
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
+        IF @caller_owns_transaction = 1
+            THROW;
         IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
         IF ERROR_NUMBER() IN (2601, 2627)
            AND EXISTS (SELECT 1 FROM dbo.TRANSACTIONS WHERE transaction_reference = @transaction_reference)
@@ -314,6 +336,10 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+
+    -- Inside a caller's transaction (batched load), errors are re-thrown untouched: the caller
+    -- owns the rollback, and nothing (replay lookup, FAILED row) may run outside its unit.
+    DECLARE @caller_owns_transaction BIT = IIF(@@TRANCOUNT > 0, 1, 0);
 
     IF @transfer_reference IS NULL OR LEN(@transfer_reference) = 0
         THROW 50010, 'transfer_reference is required.', 1;
@@ -390,6 +416,8 @@ BEGIN
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
+        IF @caller_owns_transaction = 1
+            THROW;
         IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
 
         IF ERROR_NUMBER() IN (2601, 2627)
@@ -439,6 +467,10 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
+
+    -- Inside a caller's transaction (batched load), errors are re-thrown untouched: the caller
+    -- owns the rollback, and nothing (replay lookup, FAILED row) may run outside its unit.
+    DECLARE @caller_owns_transaction BIT = IIF(@@TRANCOUNT > 0, 1, 0);
 
     IF @reversal_reference IS NULL OR LEN(@reversal_reference) = 0
         THROW 50010, 'reversal_reference is required.', 1;
@@ -546,6 +578,8 @@ BEGIN
         COMMIT TRANSACTION;
     END TRY
     BEGIN CATCH
+        IF @caller_owns_transaction = 1
+            THROW;
         IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
         IF ERROR_NUMBER() IN (2601, 2627)
            AND EXISTS (SELECT 1 FROM dbo.REVERSALS WHERE reversal_reference = @reversal_reference)
