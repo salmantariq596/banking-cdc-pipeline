@@ -45,7 +45,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 40s
+      # Generous grace periods: failures inside start_period do not count, and the service turns
+      # healthy on the first passing check. A cold first boot (msdb upgrade, JVM warm-up) on a
+      # 4-CPU / 6 GB Docker host took ~3 minutes; shorter periods made `make up` fail spuriously.
+      start_period: 180s
     mem_limit: 3g
     logging: *default-logging
     networks: [banking]
@@ -85,7 +88,7 @@ services:
       interval: 10s
       timeout: 10s
       retries: 12
-      start_period: 30s
+      start_period: 90s
     mem_limit: 1536m
     logging: *default-logging
     networks: [banking]
@@ -111,7 +114,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 20s
+      start_period: 120s
     mem_limit: 768m
     logging: *default-logging
     networks: [banking]
@@ -157,7 +160,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 18
-      start_period: 45s
+      start_period: 180s
     mem_limit: 1536m
     logging: *default-logging
     networks: [banking]
