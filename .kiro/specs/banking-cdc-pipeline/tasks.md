@@ -12,7 +12,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 
 ### Phase 1: Foundation & Core Banking System
 
-- [ ] 1. Project Setup and Docker Infrastructure
+- [x] 1. Project Setup and Docker Infrastructure
   - Create project directory structure: `/src`, `/dbt_project`, `/airflow/dags`, `/tests`, `/data`, `/checkpoints`
   - Create Docker Compose file with services: SQL Server 2019, Kafka, Zookeeper, Schema Registry, Kafka Connect, PostgreSQL 15
   - Create Makefile with commands: `make up`, `make down`, `make logs`, `make clean`, `make restart-service`
@@ -20,9 +20,9 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Add `.env.example` file with required variables: SQL_PASSWORD, POSTGRES_PASSWORD, KAFKA_BOOTSTRAP_SERVERS
   - **Verification**: Run `make up` - all services start successfully, `docker ps` shows 7+ running containers, services can ping each other
   - _Requirements: 21.1, 21.2, 21.5_
-  - **Status (2026-12-03): implemented, pending verification.** Rebuilt per `docs/design-review.md` section A and ADR-0001 (KRaft Kafka, SQL Server 2022, Confluent 8.4.1 Connect + Debezium 3.7.1, required secrets, localhost-only ports). `docker compose config` passes; `make up` not yet run because Docker was not running. Verify: `make up` then `make status` (5 healthy services).
+  - **Status (2026-12-03): implemented and verified.** Rebuilt per `docs/design-review.md` section A and ADR-0001 (KRaft Kafka, SQL Server 2022, Confluent 8.4.1 Connect + Debezium 3.7.1, required secrets, localhost-only ports). **Verified (2026-12-03):** `make up` brings all 5 services to healthy on Windows/Docker Desktop (cold start needed longer `start_period` values); Connect lists the Debezium `SqlServerConnector` and Confluent `AvroConverter`; warehouse schemas exist.
 
-- [ ] 2. SQL Server Banking Schema with CDC
+- [x] 2. SQL Server Banking Schema with CDC
   - Create database `BankingDB` with schema `dbo`
   - Create tables: CUSTOMERS (10 columns), ACCOUNTS (8 columns), TRANSACTIONS (9 columns), TRANSFERS (9 columns), REVERSALS (6 columns)
   - Add PRIMARY KEY, FOREIGN KEY, CHECK, and UNIQUE constraints per design
@@ -31,7 +31,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Create stored procedures: `sp_process_transaction` (validates balance, inserts transaction), `sp_process_transfer` (atomic debit/credit)
   - **Verification**: Query `SELECT name FROM sys.tables WHERE is_tracked_by_cdc = 1` returns all 5 tables, execute stored procedures successfully
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3_
-  - **Status (2026-12-03): implemented, pending verification.** `sql/source/010-090`. Amended per ADR-0002/0003 and design review B3-B8, B21-B22: DECIMAL(19,4) signed amounts, `currency`/`transfer_id`/`reversal_of_transaction_id` on TRANSACTIONS, `credit_limit`, idempotent references, ordered row locks, FAILED transfers recorded, 6 public procedures (adds `sp_create_customer`, `sp_open_account`, `sp_reverse_transaction`, `sp_update_customer_contact`), least-privilege logins. Verify: `make db-init` (ends with 3 PASS lines from `090_verify.sql`) and `make test-integration`.
+  - **Status (2026-12-03): implemented and verified.** `sql/source/010-090`. Amended per ADR-0002/0003 and design review B3-B8, B21-B22: DECIMAL(19,4) signed amounts, `currency`/`transfer_id`/`reversal_of_transaction_id` on TRANSACTIONS, `credit_limit`, idempotent references, ordered row locks, FAILED transfers recorded, 6 public procedures (adds `sp_create_customer`, `sp_open_account`, `sp_reverse_transaction`, `sp_update_customer_contact`), least-privilege logins. **Verified (2026-12-03):** `make db-init` prints 3/3 PASS (all 5 tables CDC-tracked) and is idempotent on re-run; `make test-integration` passes, including opposite concurrent transfers without deadlock.
 
 - [ ] 3. Banking Data Generator
   - Create Python script `generate_customers.py`: generates 10,000 customers with realistic names (Faker), emails, phones, national IDs, addresses
