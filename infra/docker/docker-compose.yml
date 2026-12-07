@@ -27,6 +27,7 @@ services:
       # Used only by scripts/db/init-source.sh to create least-privilege logins.
       DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Set DEBEZIUM_DB_PASSWORD in .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      RECON_DB_PASSWORD: ${RECON_DB_PASSWORD:?Set RECON_DB_PASSWORD in .env}
     ports:
       - "127.0.0.1:1433:1433"
     volumes:

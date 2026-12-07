@@ -38,17 +38,18 @@ fi
 
 # Connect answers 409 while it is rebalancing: retry those, fail on anything else.
 mutate() {
-  local attempt code body
-  body=$(mktemp)
+  local attempt code response
+  # No temp file: a native Windows curl cannot open /tmp paths when MSYS_NO_PATHCONV is set.
   for attempt in 1 2 3 4 5 6; do
-    code=$(curl -sS --connect-timeout 5 --max-time 60 -o "$body" -w '%{http_code}' "$@")
-    if ((code < 300)); then rm -f "$body"; return 0; fi
+    response=$(curl -sS --connect-timeout 5 --max-time 60 -w '\n%{http_code}' "$@")
+    code=${response##*$'\n'}
+    code=${code%$'\r'}
+    if ((code < 300)); then return 0; fi
     if ((code != 409)); then break; fi
     echo "Connect is rebalancing (409), retry $attempt" >&2
     sleep $((attempt * 2))
   done
-  echo "Connect returned HTTP $code: $(head -c 500 "$body")" >&2
-  rm -f "$body"
+  echo "Connect returned HTTP $code: ${response:0:500}" >&2
   return 1
 }
 

@@ -14,11 +14,13 @@ fi
 export SQLCMDPASSWORD="${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD is not set}"
 : "${DEBEZIUM_DB_PASSWORD:?DEBEZIUM_DB_PASSWORD is not set}"
 : "${APP_DB_PASSWORD:?APP_DB_PASSWORD is not set}"
+: "${RECON_DB_PASSWORD:?RECON_DB_PASSWORD is not set}"
 
 for script in /sql/source/[0-9][0-9][0-9]_*.sql; do
   echo ">> applying $(basename "$script")"
   "${SQLCMD[@]}" -S localhost -U sa -b -I \
     -v DEBEZIUM_DB_PASSWORD="$DEBEZIUM_DB_PASSWORD" APP_DB_PASSWORD="$APP_DB_PASSWORD" \
+    RECON_DB_PASSWORD="$RECON_DB_PASSWORD" \
     -i "$script"
 done
 echo ">> source database ready"
