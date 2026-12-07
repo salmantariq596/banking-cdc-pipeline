@@ -34,7 +34,7 @@ playbook and this file disagree, this file wins for this repository.
 | Schemas | Confluent Schema Registry, Avro | `confluentinc/cp-schema-registry:8.4.1` |
 | CDC | Debezium SQL Server connector on Confluent Connect | `cp-kafka-connect:8.4.1` + Debezium `3.7.1.Final` |
 | Warehouse | PostgreSQL | `postgres:17.12` |
-| Batch | PySpark 3.5+ | later task |
+| Batch | PySpark (Structured Streaming and batch) | `pyspark==4.1.4` on `python:3.12.14-slim-bookworm` |
 | Stream | Kafka Streams (Java 21) | later task |
 | Modelling | dbt Core + dbt-postgres | later task |
 | Orchestration | Airflow 2.10+/3.x, LocalExecutor | later task |
@@ -135,6 +135,7 @@ make seed            # generate customers, accounts, 90 days of history
 make simulate TPS=100 DURATION=60
 make connector-deploy  # create/update the Debezium connector, wait until RUNNING
 make connector-status
+make bronze            # CDC topics to data/bronze (ARGS=--once drains and exits)
 make down / make clean
 ```
 

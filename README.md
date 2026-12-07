@@ -39,7 +39,8 @@ flowchart LR
 | Data generator & simulator | Python 3.12, Faker, seeded and resumable | ✅ Implemented (Task 3) |
 | Local platform | Docker Compose, KRaft Kafka 4 (Confluent 8.4.1), Schema Registry, Debezium 3.7.1 | ✅ Implemented (Task 1) |
 | CDC connector | Debezium SQL Server connector, Avro, sub-second latency | ✅ Implemented (Task 4) |
-| Bronze / Silver | PySpark Structured Streaming, Parquet | ⏳ Tasks 5, 9-11 |
+| Bronze | PySpark Structured Streaming, partitioned Parquet, PII masked | ✅ Implemented (Task 5) |
+| Silver | PySpark | ⏳ Tasks 9-11 |
 | Warehouse | PostgreSQL 17, dbt Core | ⏳ Tasks 12-16 |
 | Reconciliation | Python + SQL, audit tables | ⏳ Tasks 6, 17-20 |
 | Fraud detection | Kafka Streams (Java 21), Spark | ⏳ Tasks 7, 24 |
