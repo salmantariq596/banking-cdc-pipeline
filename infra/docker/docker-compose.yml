@@ -187,6 +187,31 @@ services:
     logging: *default-logging
     networks: [banking]
 
+  # Bronze ingestion (Task 5): Spark Structured Streaming, started with `make bronze`.
+  bronze:
+    build:
+      context: ./spark
+    image: banking-cdc/spark:4.1.4
+    container_name: banking-bronze
+    profiles: [bronze]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      PIPELINE_ENV: ${PIPELINE_ENV:-non-prod}
+      # Checked by the job itself, so other services do not require it.
+      PII_HMAC_KEY: ${PII_HMAC_KEY:-}
+    volumes:
+      - ../../src:/app/src:ro
+      - ../../data:/data
+    mem_limit: 2g
+    logging: *default-logging
+    networks: [banking]
+
   # ---- Optional: monitoring profile -------------------------------------------------
   kafka-exporter:
     image: danielqsj/kafka-exporter:v1.11.0

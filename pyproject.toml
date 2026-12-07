@@ -23,7 +23,9 @@ dev = [
     "ruff>=0.8,<1",
     "mypy>=1.13,<2",
     "pre-commit>=4,<5",
+    "fastavro>=1.12,<2",
 ]
+bronze = ["fastavro>=1.12,<2"]  # Spark itself comes from infra/docker/spark
 
 [project.scripts]
 banking-seed = "banking_cdc.generator.cli:seed_main"
@@ -64,7 +66,7 @@ mypy_path = "src"
 packages = ["banking_cdc"]
 
 [[tool.mypy.overrides]]
-module = ["pymssql", "pymssql.*", "faker", "faker.*"]
+module = ["pymssql", "pymssql.*", "faker", "faker.*", "fastavro", "pyspark", "pyspark.*"]
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------------------
@@ -76,7 +78,7 @@ markers = ["integration: needs the docker stack (make up && make db-init)"]
 [tool.coverage.run]
 source = ["banking_cdc"]
 branch = true
-omit = ["*/cli.py", "*/sqlserver.py"]
+omit = ["*/cli.py", "*/sqlserver.py", "*/bronze/ingest.py"]  # ingest runs only in Spark
 
 [tool.coverage.report]
 fail_under = 80

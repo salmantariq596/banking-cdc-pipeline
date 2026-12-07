@@ -18,7 +18,7 @@ WORKERS ?= 8
 
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
-        connector-deploy connector-status
+        connector-deploy connector-status bronze
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -66,11 +66,11 @@ up-monitoring: env-check ## Start core services plus Prometheus and kafka-export
 	$(COMPOSE) --profile monitoring ps
 
 down: ## Stop all services (keeps data volumes)
-	$(COMPOSE) --profile monitoring down
+	$(COMPOSE) --profile monitoring --profile bronze down
 
 clean: ## Stop all services AND DELETE their data volumes (asks first)
 	read -r -p "This deletes all local database and Kafka data. Type 'yes' to continue: " answer; \
-		[ "$$answer" = "yes" ] && $(COMPOSE) --profile monitoring down -v || echo "Aborted."
+		[ "$$answer" = "yes" ] && $(COMPOSE) --profile monitoring --profile bronze down -v || echo "Aborted."
 
 logs: ## Follow logs (SERVICE=name for one service)
 	$(COMPOSE) logs -f $(SERVICE)
@@ -101,3 +101,8 @@ connector-deploy: ## Create or update the Debezium SQL Server connector and wait
 
 connector-status: ## Show the Debezium connector and task status
 	curl -sS http://localhost:8083/connectors/$(CONNECTOR)/status | $(VENV_BIN)/python -m json.tool
+
+# --- Lake ------------------------------------------------------------------------------------
+
+bronze: env-check ## Land CDC topics in data/bronze (Ctrl-C stops; ARGS=--once drains and exits)
+	$(COMPOSE) --profile bronze run --rm --build bronze $(ARGS)
