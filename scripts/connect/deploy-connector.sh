@@ -36,12 +36,27 @@ for c in json.load(sys.stdin)["configs"]:
   exit 1
 fi
 
+# Connect answers 409 while it is rebalancing: retry those, fail on anything else.
+mutate() {
+  local attempt code body
+  body=$(mktemp)
+  for attempt in 1 2 3 4 5 6; do
+    code=$(curl -sS --connect-timeout 5 --max-time 60 -o "$body" -w '%{http_code}' "$@")
+    if ((code < 300)); then rm -f "$body"; return 0; fi
+    if ((code != 409)); then break; fi
+    echo "Connect is rebalancing (409), retry $attempt" >&2
+    sleep $((attempt * 2))
+  done
+  echo "Connect returned HTTP $code: $(head -c 500 "$body")" >&2
+  rm -f "$body"
+  return 1
+}
+
 echo ">> deploying $name"
-curl "${curl_opts[@]}" -X PUT -H 'Content-Type: application/json' \
-  --data @"$config" "$connect_url/connectors/$name/config" >/dev/null
+mutate -X PUT -H 'Content-Type: application/json' \
+  --data @"$config" "$connect_url/connectors/$name/config"
 # Updating the config does not restart a task that already FAILED with the same config.
-curl "${curl_opts[@]}" -X POST \
-  "$connect_url/connectors/$name/restart?includeTasks=true&onlyFailed=true" >/dev/null
+mutate -X POST "$connect_url/connectors/$name/restart?includeTasks=true&onlyFailed=true"
 
 echo ">> waiting for $name to run the new config (up to ${timeout_seconds}s)"
 # PUT returns before Connect restarts the connector, so a status read right away can still show
