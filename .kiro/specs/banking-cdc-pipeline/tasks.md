@@ -41,7 +41,10 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Add CLI arguments: `--tps`, `--duration`, `--customer-count`, `--account-count`
   - **Verification**: Run generators - 10,000 rows in CUSTOMERS, 20,000 in ACCOUNTS, 200,000+ in TRANSACTIONS; run simulator for 1 minute at 100 TPS - 6000+ new transactions created
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 19.1_
-  - **Status (2026-12-03): implemented, unit-verified; database run pending.** Package `src/banking_cdc/generator` with CLIs `banking-seed` and `banking-simulate` (the four scripts in this task are one seeded, resumable package). 54 unit tests incl. property tests, 93% coverage; dry-run at 100 TPS for 5 s achieved 101 TPS with the 40/30/20/10 mix. Verify against SQL Server: `make seed` (expect `rejections: {}`), then `make simulate TPS=100 DURATION=60` (expect 6,000+ successes).
+  - **Status (2026-12-03): implemented; seed verified, simulator throughput below target.** Package `src/banking_cdc/generator` with CLIs `banking-seed` and `banking-simulate` (the four scripts in this task are one seeded, resumable package). 61 unit tests incl. property tests, 93% coverage.
+    - **Seed verified:** `banking-seed --seed 42 --end-date 2026-12-02` loaded 10,000 customers, 20,000 accounts and 250,065 history operations (325,899 TRANSACTIONS rows) with `rejections: {}`. Ledger checks all 0 violations: balance = sum of postings, latest `balance_after` = balance, running `balance_after` chain, transfer legs net to zero, credit floor, at most one reversal per transaction, no zero amounts.
+    - **Seed speed:** each commit costs ~240 ms on the Docker Desktop host (log flush), and delayed durability is not allowed with CDC on (Msg 22892). Batched commits (`--commit-every 500`) raised the history load from ~430 to ~4,900-8,400 operations/min (about 51 min total instead of ~13 h).
+    - **Not met:** `make simulate TPS=100 DURATION=60` achieved 17.2 TPS (8 workers, p50 333 ms) and 25.7 TPS (32 workers), 0 infrastructure errors, only expected 50003 insufficient-funds rejections; invariants still hold afterwards. Live postings must commit individually, so throughput is bounded by host disk flush latency, not by the code. Re-verify on a faster disk or after excluding Docker's WSL disk from antivirus scanning.
 
 ### Phase 2: CDC Pipeline - Bronze Layer
 

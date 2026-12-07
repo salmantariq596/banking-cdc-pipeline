@@ -15,7 +15,7 @@ from pathlib import Path
 from banking_cdc.config import ConfigError, SqlServerSettings, load_env_file
 from banking_cdc.generator.gateway import BankingGateway
 from banking_cdc.generator.memory import InMemoryBank
-from banking_cdc.generator.seeding import SeedConfig, run_seed
+from banking_cdc.generator.seeding import SeedAbortedError, SeedConfig, run_seed
 from banking_cdc.generator.simulator import Simulator, SimulatorConfig
 from banking_cdc.logging_setup import configure_logging
 
@@ -65,6 +65,12 @@ def seed_main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="history ends before this UTC date (default today); fix it to make re-runs resumable",
     )
+    parser.add_argument(
+        "--commit-every",
+        type=int,
+        default=500,
+        help="operations per database transaction (default 500); 1 commits each operation",
+    )
     args = parser.parse_args(argv)
     configure_logging(args.log_level)
     load_env_file(args.env_file)
@@ -78,6 +84,7 @@ def seed_main(argv: Sequence[str] | None = None) -> int:
             max_per_day=args.max_per_day,
             seed=_seed_value(args.seed),
             end_date=args.end_date,
+            commit_every=args.commit_every,
         )
         gateway = _gateway_factory(args.dry_run)()
     except (ConfigError, ValueError) as exc:
@@ -86,6 +93,9 @@ def seed_main(argv: Sequence[str] | None = None) -> int:
 
     try:
         report = run_seed(gateway, config)
+    except SeedAbortedError as exc:
+        logger.error("seed aborted", extra={"error": str(exc)})
+        return 1
     finally:
         gateway.close()
 
