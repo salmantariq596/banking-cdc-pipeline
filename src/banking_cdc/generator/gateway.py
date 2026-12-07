@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from typing import Protocol
 
 from banking_cdc.generator.model import (
@@ -39,5 +40,13 @@ class BankingGateway(Protocol):
     def list_accounts(self) -> list[AccountRef]: ...
 
     def list_customer_ids(self) -> list[int]: ...
+
+    def transaction(self) -> AbstractContextManager[None]:
+        """Group several calls into one all-or-nothing unit (one commit).
+
+        Used for bulk loads, where a commit per operation is dominated by log-flush latency.
+        Any error inside the block rolls the whole group back.
+        """
+        ...
 
     def close(self) -> None: ...
