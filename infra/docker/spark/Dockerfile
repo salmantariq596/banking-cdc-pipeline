@@ -11,6 +11,8 @@ RUN apt-get update \
 RUN pip install --no-cache-dir pyspark==4.1.4 fastavro==1.14.0
 
 # Versions match the spark-sql-kafka-0-10 4.1.4 POM.
+# The jar directory depends on the installed Python path, so a cd is clearer than WORKDIR.
+# hadolint ignore=DL3003
 RUN jars="$(python -c 'import pyspark, os; print(os.path.dirname(pyspark.__file__))')/jars" \
     && cd "$jars" \
     && for path in \
