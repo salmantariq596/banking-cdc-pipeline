@@ -14,6 +14,8 @@ config="${2:?usage: deploy-connector.sh <name> <config.json>}"
 connect_url="${CONNECT_URL:-http://localhost:8083}"
 timeout_seconds="${CONNECT_WAIT_SECONDS:-120}"
 py="${PYTHON:-python3}"  # any Python 3; the Makefile passes the project venv
+# A worker that accepts the connection but never answers must not hang the deploy.
+curl_opts=(-sS --fail-with-body --connect-timeout 5 --max-time 60)
 
 [[ -f "$config" ]] || { echo "Config file not found: $config" >&2; exit 1; }
 
@@ -21,7 +23,7 @@ echo ">> validating $name"
 plugin_class=$("$py" -c 'import json,sys; print(json.load(open(sys.argv[1]))["connector.class"])' "$config")
 plugin="${plugin_class##*.}"
 validation=$("$py" -c 'import json,sys; c=json.load(open(sys.argv[1])); c["name"]=sys.argv[2]; print(json.dumps(c))' "$config" "$name" |
-  curl -sS --fail-with-body -X PUT -H 'Content-Type: application/json' --data @- \
+  curl "${curl_opts[@]}" -X PUT -H 'Content-Type: application/json' --data @- \
     "$connect_url/connector-plugins/$plugin/config/validate")
 errors=$("$py" -c 'import json,sys; print(json.load(sys.stdin)["error_count"])' <<<"$validation")
 if [[ "$errors" != "0" ]]; then
@@ -35,14 +37,17 @@ for c in json.load(sys.stdin)["configs"]:
 fi
 
 echo ">> deploying $name"
-curl -sS --fail-with-body -X PUT -H 'Content-Type: application/json' \
+curl "${curl_opts[@]}" -X PUT -H 'Content-Type: application/json' \
   --data @"$config" "$connect_url/connectors/$name/config" >/dev/null
+# Updating the config does not restart a task that already FAILED with the same config.
+curl "${curl_opts[@]}" -X POST \
+  "$connect_url/connectors/$name/restart?includeTasks=true&onlyFailed=true" >/dev/null
 
 echo ">> waiting for $name to run the new config (up to ${timeout_seconds}s)"
 # PUT returns before Connect restarts the connector, so a status read right away can still show
 # the previous version as RUNNING. Success therefore needs (1) every task running the config from
 # the file and (2) RUNNING on several polls in a row, so a task that fails just after start is
-# caught.
+# caught. For the same reason FAILED only counts once it persists: it may be the old status.
 "$py" - "$connect_url" "$name" "$config" "$timeout_seconds" <<'PY'
 import json
 import sys
@@ -53,23 +58,23 @@ import urllib.request
 url, name, config_path, timeout = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 with open(config_path, encoding="utf-8") as f:
     wanted = json.load(f)
-STABLE_POLLS, INTERVAL = 3, 2.0
+STABLE_POLLS, FAILED_POLLS, INTERVAL = 3, 10, 2.0
 
 
 def get(path: str) -> object | None:
-    """GET JSON; None for 404 (not created yet). Other HTTP or connection errors stop the script."""
+    """GET JSON; None while Connect cannot answer yet (404 not created, 409 rebalancing)."""
     try:
         with urllib.request.urlopen(f"{url}{path}", timeout=10) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as exc:
-        if exc.code == 404:
+        if exc.code in (404, 409):
             return None
         sys.exit(f"Connect returned HTTP {exc.code} for {path}: {exc.read().decode()[:500]}")
     except urllib.error.URLError as exc:
         sys.exit(f"Cannot reach Kafka Connect at {url}: {exc.reason}")
 
 
-deadline, stable, status = time.monotonic() + timeout, 0, None
+deadline, stable, failed, status = time.monotonic() + timeout, 0, 0, None
 while time.monotonic() < deadline:
     tasks = get(f"/connectors/{name}/tasks") or []
     current = bool(tasks) and all(
@@ -78,7 +83,8 @@ while time.monotonic() < deadline:
     )
     status = get(f"/connectors/{name}/status") or {}
     states = [status.get("connector", {}).get("state")] + [x["state"] for x in status.get("tasks", [])]
-    if "FAILED" in states:
+    failed = failed + 1 if "FAILED" in states else 0
+    if failed >= FAILED_POLLS:
         print(f"{name} FAILED:", file=sys.stderr)
         for part in [status.get("connector", {})] + status.get("tasks", []):
             if part.get("trace"):

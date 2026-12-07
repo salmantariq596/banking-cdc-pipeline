@@ -31,7 +31,7 @@ R-2.4 requires a change to reach Kafka within 1 second; with SQL Server's defaul
 6. **Latency:** CDC capture job `pollinginterval = 0` (continuous log scan, set in
    `sql/source/040_cdc.sql`) and Debezium `poll.interval.ms = 100`. `tasks.max = 1`, because the
    SQL Server connector runs one task per database.
-7. **Transaction metadata (R-2.6):** every event carries `source.commit_lsn`, the SQL Server
+7. **Transaction metadata (R-2.6):** every streamed change (`op` = `c`, `u`, `d`) carries `source.commit_lsn`, the SQL Server
    transaction identifier shared by all rows of one transaction, and `source.ts_ms`, the commit time.
    `provide.transaction.metadata` (BEGIN/END events on `banking.transaction`) is **off**: in Debezium
    3.7.1, a task restarted while its offset is inside a transaction fails with a
@@ -40,10 +40,16 @@ R-2.4 requires a change to reach Kafka within 1 second; with SQL Server's defaul
    happened here once during deployment and again in 2 deliberate restart-then-write rounds;
    with the setting off, 6 of 6 such rounds passed. Turn it back on in the
    Debezium upgrade that ships the fix, if per-transaction event counts are needed.
+   **Snapshot rows (`op = r`) are the exception:** `source.commit_lsn` is the log position at which
+   the snapshot was taken, shared by every row, `source.change_lsn` is null and `source.ts_ms` is the
+   snapshot read time. Consumers must not treat any of them as the row's original transaction, and
+   order snapshot rows before streamed changes of the same key.
 8. **Failure policy:** `errors.tolerance = none`. A source connector cannot route failures to a
    dead-letter topic; for a ledger, stopping loudly is better than silently skipping a change.
 
 ## Consequences
+- **Accepted exception to R-2.4:** the requirement sets 1 s for every change; on this host p95 is
+  0.7-1.3 s. Task 4 stays open until it is re-measured on a faster disk.
 - Downstream code addresses topics by the names above. A rename would need a coordinated change.
 - Measured on the Docker Desktop host (60-change runs): commit-to-Kafka p50 ~0.4 s, p95 0.7-1.3 s.
   The tail is bounded by the host's disk flush latency (~240 ms per commit), not by configuration.

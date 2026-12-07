@@ -47,9 +47,9 @@ this for its own targets).
 | Requirement | Evidence |
 |---|---|
 | R-2.1-2.3 insert, update, delete | `op` = `c`, `u`, `d`; deletes are followed by a tombstone |
-| R-2.4 published within 1 s | commit-to-Kafka p50 ~0.4 s, p95 0.7-1.3 s (host disk bound; ADR-0005) |
+| R-2.4 published within 1 s | **Not fully met:** commit-to-Kafka p50 ~0.4 s, p95 0.7-1.3 s (host disk bound; ADR-0005) |
 | R-2.5 before and after values | `u` events carry full `before` and `after` row images |
-| R-2.6 transaction metadata | `source.commit_lsn` (transaction id) and `source.ts_ms` (commit time) on every event. BEGIN/END events are off because of a Debezium restart bug (ADR-0005) |
+| R-2.6 transaction metadata | `source.commit_lsn` (transaction id) and `source.ts_ms` (commit time) on every streamed change; snapshot rows (`op = r`) do not carry them (ADR-0005). BEGIN/END events are off because of a Debezium restart bug (ADR-0005) |
 | R-2.7 schema-compliant format | Avro key and value subjects for all five tables in Schema Registry |
 | R-3.1 topic per table | `banking.BankingDB.dbo.<TABLE>` |
 | R-3.2 7-day retention | `retention.ms = 604800000` on every CDC topic |
