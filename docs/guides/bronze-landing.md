@@ -32,7 +32,8 @@ integers; Silver converts them.
 
 Only the columns listed in `src/banking_cdc/bronze/masking.py` pass through. Everything else is
 replaced by a keyed HMAC-SHA256 pseudonym, so a column added to the source later is masked until
-it is reviewed. The account number inside the opening deposit's `transaction_reference`
+it is reviewed. Free-text columns (`description`, `reason`) are masked because a caller can type
+anything into them; `approved_by` (a staff identifier) stays clear for audit. The account number inside the opening deposit's `transaction_reference`
 (`OPEN-<account_number>`) is masked too. Kafka topics still hold the raw values.
 
 ## Delivery guarantees
@@ -60,11 +61,14 @@ it is reviewed. The account number inside the opening deposit's `transaction_ref
 - Killed mid-batch and restarted: counts matched Kafka again, no duplicates.
 - Live runs: slowest record on disk after 71 s and 81 s. One earlier run reached 362 s (over the
   5-minute target of R-4.5); its logs were not kept, and a repeat with the same load gave 81 s.
+- **Not met / not verified:** R-19.4 (1,000 events per second). The initial load processed about
+  640 records per second on this host.
 
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
+| `Permission denied` under `/data` on a Linux host | The container runs as UID 1000: `sudo chown -R 1000 data` |
 | `container banking-kafka is unhealthy` on start | The healthcheck can time out on a busy host; wait and run again |
 | Job exits with a data-loss error | Kafka no longer has the checkpoint's offsets (retention or a recreated topic) |
 | `PII_HMAC_KEY must be at least 32 bytes` | Set a real key in `.env` |

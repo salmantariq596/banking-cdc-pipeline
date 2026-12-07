@@ -9,11 +9,12 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from banking_cdc.bronze.masking import SAFE_COLUMNS, mask_row, pseudonym
+from banking_cdc.bronze.masking import SAFE_COLUMNS, load_key, mask_row, pseudonym
 
 KEY = b"k" * 32
 PII = {"full_name", "email", "phone_number", "national_id", "address", "date_of_birth",
        "account_number"}  # fmt: skip
+FREE_TEXT = {"description", "reason"}
 DDL = Path(__file__).parents[2] / "sql" / "source" / "020_tables.sql"
 
 
@@ -29,7 +30,9 @@ def test_every_non_pii_column_in_the_ddl_has_been_reviewed() -> None:
             table = match.group(1)
         elif table and (match := re.match(r"        ([a-z_]+) +[A-Z]", line)):
             columns.setdefault(table, set()).add(match.group(1))
-    assert {t: c - PII for t, c in columns.items()} == {t: set(c) for t, c in SAFE_COLUMNS.items()}
+    assert {t: c - PII - FREE_TEXT for t, c in columns.items()} == {
+        t: set(c) for t, c in SAFE_COLUMNS.items()
+    }
 
 
 @given(st.text(min_size=1))
@@ -63,3 +66,15 @@ def test_unknown_columns_are_masked_and_unknown_tables_are_rejected() -> None:
 
 def test_missing_row_image_stays_missing() -> None:
     assert mask_row("CUSTOMERS", None, KEY) is None
+
+
+@pytest.mark.parametrize("value", ["", "short", "CHANGE_ME_generate_a_64_hex_char_key"])
+def test_empty_short_and_placeholder_keys_are_refused(value: str) -> None:
+    with pytest.raises(ValueError, match="PII_HMAC_KEY"):
+        load_key(value)
+    assert load_key("a" * 64) == b"a" * 64
+
+
+def test_free_text_is_masked() -> None:
+    row = mask_row("TRANSFERS", {"transfer_id": 1, "description": "Rent to a person"}, KEY)
+    assert row == {"transfer_id": 1, "description": pseudonym("Rent to a person", KEY)}

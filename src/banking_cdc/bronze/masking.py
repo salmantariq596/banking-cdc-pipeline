@@ -12,6 +12,7 @@ import hashlib
 import hmac
 from collections.abc import Mapping
 
+# Free-text columns (description, reason) are left out on purpose: callers may type PII there.
 SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
     "CUSTOMERS": frozenset({"customer_id", "customer_number", "created_at", "updated_at"}),
     "ACCOUNTS": frozenset(
@@ -38,7 +39,6 @@ SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
             "balance_after",
             "transaction_date",
             "posting_date",
-            "description",
             "channel",
             "transfer_id",
             "reversal_of_transaction_id",
@@ -55,7 +55,6 @@ SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
             "initiated_at",
             "completed_at",
             "status",
-            "description",
         ]
     ),
     "REVERSALS": frozenset(
@@ -66,7 +65,6 @@ SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
             "reversal_transaction_id",
             "amount",
             "reversed_at",
-            "reason",
             "approved_by",
         ]
     ),
@@ -75,6 +73,14 @@ SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
 # sp_open_account builds the opening deposit's reference as 'OPEN-' + account_number.
 _OPENING_PREFIX = "OPEN-"
 _MIN_KEY_LENGTH = 32
+
+
+def load_key(value: str) -> bytes:
+    """Validate ``PII_HMAC_KEY``; the public placeholder from ``.env.example`` is refused."""
+    key = value.encode("utf-8")
+    if len(key) < _MIN_KEY_LENGTH or value.startswith("CHANGE_ME"):
+        raise ValueError(f"PII_HMAC_KEY must be a secret of at least {_MIN_KEY_LENGTH} characters")
+    return key
 
 
 def pseudonym(value: object, key: bytes) -> str:

@@ -74,3 +74,13 @@ def masked_value(
     for image in ("before", "after"):
         envelope[image] = mask_row(table, envelope[image], pii_key)
     return to_json(envelope)
+
+
+def masked_key(
+    table: str, payload: bytes | None, lookup: SchemaLookup, pii_key: bytes
+) -> str | None:
+    """The record key as JSON, masked by the same rules as the row it identifies."""
+    if payload is None:
+        return None
+    row = mask_row(table, decode_avro(payload, lookup), pii_key)
+    return None if row is None else to_json(row)

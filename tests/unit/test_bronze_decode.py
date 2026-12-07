@@ -10,7 +10,7 @@ from typing import Any
 import fastavro
 import pytest
 
-from banking_cdc.bronze.decode import decode_avro, masked_value, registry_lookup
+from banking_cdc.bronze.decode import decode_avro, masked_key, masked_value, registry_lookup
 from banking_cdc.bronze.masking import pseudonym
 
 KEY = b"k" * 32
@@ -88,3 +88,13 @@ def test_anything_but_confluent_avro_is_rejected(payload: bytes) -> None:
 def test_registry_url_must_be_http() -> None:
     with pytest.raises(ValueError, match="http"):
         registry_lookup("file:///etc")(1)
+
+
+def test_a_key_column_that_is_not_reviewed_is_masked() -> None:
+    schema = fastavro.parse_schema(
+        {"type": "record", "name": "Key", "fields": [{"name": "account_number", "type": "string"}]}
+    )
+    payload = _wire(schema, {"account_number": "AE070001"})
+    key = masked_key("ACCOUNTS", payload, {7: schema}.__getitem__, KEY)
+    assert key == json.dumps({"account_number": pseudonym("AE070001", KEY)}, separators=(",", ":"))
+    assert masked_key("ACCOUNTS", None, {}.__getitem__, KEY) is None
