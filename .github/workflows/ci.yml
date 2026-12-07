@@ -99,6 +99,13 @@ jobs:
         with:
           dockerfile: infra/docker/kafka-connect/Dockerfile
           failure-threshold: warning
+
+      - name: Lint Spark Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: infra/docker/spark/Dockerfile
+          failure-threshold: warning
+
       - name: Build Kafka Connect image (verifies the Debezium checksum)
         # Plain progress keeps the full build log, so a failure shows the actual error.
         run: docker build --progress=plain -t banking-cdc/kafka-connect:ci infra/docker/kafka-connect

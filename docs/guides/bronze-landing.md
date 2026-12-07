@@ -1,0 +1,70 @@
+# Bronze landing (CDC topics to Parquet)
+
+A Spark Structured Streaming job copies every record of the five CDC topics into
+`data/bronze/table_name=<TABLE>/event_date=<DATE>/`, masking personal data on the way
+([ADR-0004](../adr/0004-pii-masking.md)).
+
+## Run
+
+```bash
+make up && make db-init && make connector-deploy
+make bronze                  # streams, one micro-batch per minute (Ctrl-C stops)
+make bronze ARGS=--once      # drain what is in Kafka now, then exit
+```
+
+`PII_HMAC_KEY` must be set in `.env`. Spark runs in its own container
+(`infra/docker/spark/`: PySpark 4.1.4, Java 17); no Java is needed on the host.
+
+## Columns
+
+| Column | Content |
+|---|---|
+| `topic`, `partition`, `offset` | Kafka position; unique per record |
+| `kafka_timestamp` | when the record reached Kafka (UTC) |
+| `key` | primary key as JSON |
+| `value` | the full Debezium envelope as JSON; null for a tombstone |
+| `table_name`, `event_date` | partition columns; the date comes from `kafka_timestamp` |
+
+In `value`, decimals are strings (`"-12.5000"`), never floats. Timestamps stay as Debezium
+integers; Silver converts them.
+
+## Masking
+
+Only the columns listed in `src/banking_cdc/bronze/masking.py` pass through. Everything else is
+replaced by a keyed HMAC-SHA256 pseudonym, so a column added to the source later is masked until
+it is reviewed. The account number inside the opening deposit's `transaction_reference`
+(`OPEN-<account_number>`) is masked too. Kafka topics still hold the raw values.
+
+## Delivery guarantees
+
+- The file sink and checkpoint give exactly-once output across crashes and restarts. Read the
+  folder with Spark, which follows `_spark_metadata`; reading the Parquet files directly can pick
+  up leftovers of a failed batch.
+- **Keep `data/bronze` and `data/checkpoints/bronze` together.** Deleting only the checkpoint
+  replays the topics and appends duplicates (remove them on `topic, partition, offset`).
+- The job stops on a record it cannot decode, and on lost Kafka data (`failOnDataLoss`). Topics
+  keep 7 days, so a job that was down longer cannot resume without a decision from an operator.
+
+## Differences from the task text
+
+- Topics are `banking.BankingDB.dbo.*` (ADR-0005).
+- A new checkpoint starts at the **earliest** offset, not `latest`: Bronze is the audit trail.
+- The checkpoint lives in `data/checkpoints/bronze`.
+- `value` is decoded and masked rather than a raw string cast.
+
+## Verified (2026-12-07, Docker Desktop, 4 CPUs, 6 GB)
+
+- Initial load of 423,880 records in 11 minutes.
+- Row counts equal Kafka offsets for all five tables; no duplicate offsets.
+- No unmasked PII; all amounts exact to 4 decimals.
+- Killed mid-batch and restarted: counts matched Kafka again, no duplicates.
+- Live runs: slowest record on disk after 71 s and 81 s. One earlier run reached 362 s (over the
+  5-minute target of R-4.5); its logs were not kept, and a repeat with the same load gave 81 s.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `container banking-kafka is unhealthy` on start | The healthcheck can time out on a busy host; wait and run again |
+| Job exits with a data-loss error | Kafka no longer has the checkpoint's offsets (retention or a recreated topic) |
+| `PII_HMAC_KEY must be at least 32 bytes` | Set a real key in `.env` |

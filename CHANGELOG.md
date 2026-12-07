@@ -10,6 +10,8 @@ versioning: [SemVer](https://semver.org/).
 - Project core instructions for AI assistants (`AGENTS.md`, `CLAUDE.md`, `.kiro/steering/`,
   `.github/copilot-instructions.md`).
 - Design review of the Kiro spec and ADRs 0001-0004.
+- Bronze landing (Task 5): Spark streaming job writing masked CDC events to partitioned Parquet,
+  `make bronze`, guide `docs/guides/bronze-landing.md`.
 - Debezium SQL Server connector (Task 4): config in `connectors/`, `make connector-deploy` and
   `make connector-status`, ADR-0005 (CDC event contract), guide `docs/guides/cdc-connector.md`.
   The CDC capture job scans continuously, cutting commit-to-Kafka latency from 1-5 s to p50 ~0.4 s.
