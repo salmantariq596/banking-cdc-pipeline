@@ -41,8 +41,11 @@ anything into them; `approved_by` (a staff identifier) stays clear for audit. Th
 - The file sink and checkpoint give exactly-once output across crashes and restarts. Read the
   folder with Spark, which follows `_spark_metadata`; reading the Parquet files directly can pick
   up leftovers of a failed batch.
-- **Keep `data/bronze` and `data/checkpoints/bronze` together.** Deleting only the checkpoint
-  replays the topics and appends duplicates (remove them on `topic, partition, offset`).
+- **Keep `data/bronze` and `data/checkpoints/bronze` together.** Without the checkpoint, batch ids
+  restart at 0 and Spark silently skips the ids already in `_spark_metadata`; without the output,
+  earlier history is never rewritten. The job refuses to start in either state.
+- `make clean` deletes Kafka and the databases but keeps both folders. Before running against the
+  rebuilt stack, move both aside together: the new topics reuse the old offsets.
 - The job stops on a record it cannot decode, and on lost Kafka data (`failOnDataLoss`). Topics
   keep 7 days, so a job that was down longer cannot resume without a decision from an operator.
 

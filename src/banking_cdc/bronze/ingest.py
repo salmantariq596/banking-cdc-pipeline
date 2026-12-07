@@ -1,8 +1,8 @@
 """Spark Structured Streaming job: CDC topics to partitioned Parquet (Task 5).
 
 Writes ``<output>/table_name=<TABLE>/event_date=<DATE>/``. The file sink plus checkpoint gives
-exactly-once output across restarts (R-4.4). Deleting the checkpoint replays the topics and appends
-duplicates; consumers can remove them on (topic, partition, offset).
+exactly-once output across restarts (R-4.4). The two folders belong together: the job refuses to
+start if only one of them survived (see ``state.py``).
 
 A record that cannot be decoded stops the job: a ledger change is never skipped silently.
 Run it with ``make bronze`` (inside the Spark container).
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from pathlib import Path
 from typing import Any
 
 from pyspark.sql import SparkSession
@@ -19,6 +20,7 @@ from pyspark.sql import functions as F  # noqa: N812
 
 from banking_cdc.bronze.decode import masked_key, masked_value, registry_lookup
 from banking_cdc.bronze.masking import load_key
+from banking_cdc.bronze.state import require_paired_state
 
 TOPIC_PATTERN = r"banking\.BankingDB\.dbo\..*"
 
@@ -33,6 +35,7 @@ def main() -> None:
     pii_key = load_key(os.environ.get("PII_HMAC_KEY", ""))  # fail before reading anything
     if os.environ.get("PIPELINE_ENV", "non-prod") != "non-prod":
         raise SystemExit("Only non-prod (mask at Bronze) is implemented (ADR-0004).")
+    require_paired_state(Path(args.output), Path(args.checkpoint))
     bootstrap = os.environ["KAFKA_BOOTSTRAP_SERVERS"]
     registry = os.environ["SCHEMA_REGISTRY_URL"]
 

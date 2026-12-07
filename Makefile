@@ -71,6 +71,7 @@ down: ## Stop all services (keeps data volumes)
 clean: ## Stop all services AND DELETE their data volumes (asks first)
 	read -r -p "This deletes all local database and Kafka data. Type 'yes' to continue: " answer; \
 		[ "$$answer" = "yes" ] && $(COMPOSE) --profile monitoring --profile bronze down -v || echo "Aborted."
+	[ ! -d data/bronze ] || echo "Kept data/bronze and data/checkpoints/bronze. Move both aside before the next 'make bronze'."
 
 logs: ## Follow logs (SERVICE=name for one service)
 	$(COMPOSE) logs -f $(SERVICE)
