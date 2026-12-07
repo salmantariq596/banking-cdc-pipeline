@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from banking_cdc.reconciliation.layer1 import Change, change_from_event, compare, status, window
+from banking_cdc.reconciliation.layer1 import (
+    Change,
+    change_from_event,
+    compare,
+    source_covers,
+    status,
+    window,
+)
 
 
 def change(key: int, amount: str = "10.0000", currency: str = "AED") -> Change:
@@ -89,3 +96,30 @@ def test_window_covers_the_utc_date_and_can_be_cut_short() -> None:
 def test_window_rejects_a_bad_cut_off(until: datetime) -> None:
     with pytest.raises(ValueError, match="--until"):
         window(date(2026, 12, 7), until)
+
+
+def test_cut_off_with_another_offset_is_converted_to_utc() -> None:
+    until = datetime.fromisoformat("2026-12-07T15:00:00+04:00")
+    end = window(date(2026, 12, 7), until)[1]
+    assert (end.hour, end.utcoffset()) == (11, timedelta(0))
+
+
+@pytest.mark.parametrize(
+    ("first_day", "last_day", "now_day", "covered"),
+    [
+        (1, 9, 9, True),
+        (1, 7, 9, False),  # capture has not reached the end of the window
+        (8, 9, 9, False),  # CDC enabled or cleaned up after the window began
+        (1, 20, 20, False),  # Kafka has expired the events
+    ],
+)
+def test_a_window_is_reconciled_only_when_both_sides_cover_it(
+    first_day: int, last_day: int, now_day: int, covered: bool
+) -> None:
+    def at(day: int) -> datetime:
+        return datetime(2026, 12, day, tzinfo=UTC)
+
+    start, end = window(date(2026, 12, 7))
+    result = source_covers(start, end, first=at(first_day), last=at(last_day), now=at(now_day))
+    assert result is covered
+    assert not source_covers(start, end, first=None, last=None, now=at(now_day))

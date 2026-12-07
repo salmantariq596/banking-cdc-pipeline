@@ -8,6 +8,7 @@ Checks that every change committed in SQL Server reached the CDC topics
 Add `RECON_DB_PASSWORD` to `.env` (see `.env.example`), then:
 
 ```bash
+make setup           # installs the new dependencies and command
 make up              # recreates SQL Server with the new variable; data is kept
 make db-init         # creates the read-only `reconciler` login
 make warehouse-init  # creates reconciliation.layer1_source_to_cdc
@@ -29,6 +30,7 @@ Each run adds one row per table. The command exits non-zero unless every table i
 |---|---|
 | `PASS` | every source change is in Kafka, nothing extra, amounts and currencies equal |
 | `FAIL` | see `missing_count`, `unexpected_count`, `mismatched_count` |
-| `INCOMPLETE` | the change table does not reach back to the start of the date (7-day retention, or CDC was enabled during that day) |
+| `INCOMPLETE` | the window cannot be proven: CDC capture has not reached its end (stopped, lagging, or a future date), the change table starts after it, or it began more than 7 days ago |
 
-Topics keep 7 days, so older dates cannot be reconciled.
+On an idle system capture records a position about every 5 minutes, so an `UNTIL` within the
+last few minutes can be `INCOMPLETE`. Choose an earlier one.

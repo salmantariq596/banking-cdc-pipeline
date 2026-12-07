@@ -80,7 +80,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Insert results into `reconciliation.layer1_source_to_cdc`
   - **Verification**: Run script for yesterday's date, verify row inserted in reconciliation table, diff_pct < 0.1%, script runs without errors
   - _Requirements: 9.1, 9.2, 9.3, 9.6_
-  - **Status (2026-12-07): complete, amended per ADR-0006** (matches individual changes, not counts). `src/banking_cdc/reconciliation`, `make reconcile-l1`, guide `docs/guides/reconciliation.md`. **Verified:** yesterday had no changes (5 PASS rows, 0/0); today all 5 tables PASS (up to 11,156 changes a table); with the connector paused all 5 FAIL with the missing changes counted, and PASS after resuming; `reconciler` is denied PII columns. Not done here: 15-minute schedule (R-9.4) and alert delivery (R-9.5).
+  - **Status (2026-12-07): complete, amended per ADR-0006** (matches individual changes, not counts). `src/banking_cdc/reconciliation`, `make reconcile-l1`, guide `docs/guides/reconciliation.md`. **Verified:** yesterday had no changes (5 PASS rows, 0/0); today all 5 tables PASS (up to 11,156 changes a table); with the connector paused all 5 FAIL with the missing changes counted, and PASS after resuming; `reconciler` is denied PII columns; a future date is INCOMPLETE, not PASS. Not done here: 15-minute schedule (R-9.4) and alert delivery (R-9.5).
 
 ### Phase 3: Stream Processing - Fraud Detection
 

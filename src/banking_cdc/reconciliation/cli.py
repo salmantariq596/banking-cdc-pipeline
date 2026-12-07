@@ -18,7 +18,7 @@ import pymssql
 from confluent_kafka import Consumer, TopicPartition
 
 from banking_cdc.bronze.decode import decode_avro, registry_lookup
-from banking_cdc.config import load_env_file
+from banking_cdc.config import load_env_file, required
 from banking_cdc.logging_setup import configure_logging
 from banking_cdc.reconciliation.layer1 import (
     TABLES,
@@ -26,6 +26,7 @@ from banking_cdc.reconciliation.layer1 import (
     Result,
     change_from_event,
     compare,
+    source_covers,
     status,
     window,
 )
@@ -38,7 +39,7 @@ _OPERATIONS = {1: "d", 2: "c", 4: "u"}  # 3 is the before image of an update
 def read_source(
     connection: Any, table: str, start: datetime, end: datetime
 ) -> tuple[list[Change], bool]:
-    """Changes committed in the window, and whether the change table covers all of it."""
+    """Changes committed in the window, and whether the window can be reconciled."""
     key_column, has_money = TABLES[table]
     money = ", ct.amount, ct.currency" if has_money else ""
     # Identifiers come from the TABLES constant; values are parameters.
@@ -50,13 +51,14 @@ def read_source(
     )
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT sys.fn_cdc_map_lsn_to_time(start_lsn) FROM cdc.change_tables "
-            "WHERE capture_instance = %s",
+            "SELECT sys.fn_cdc_map_lsn_to_time(start_lsn), "
+            "(SELECT MAX(tran_end_time) FROM cdc.lsn_time_mapping) "
+            "FROM cdc.change_tables WHERE capture_instance = %s",
             (f"dbo_{table}",),
         )
         row = cursor.fetchone()
         # SQL Server runs in UTC, so its commit times are naive UTC.
-        covered_since = row[0].replace(tzinfo=UTC) if row and row[0] else None
+        first, last = (t.replace(tzinfo=UTC) if t else None for t in row or (None, None))
         cursor.execute(query, (start.replace(tzinfo=None), end.replace(tzinfo=None)))
         changes = [
             Change(
@@ -69,7 +71,7 @@ def read_source(
             )
             for r in cursor.fetchall()
         ]
-    return changes, covered_since is not None and covered_since <= start
+    return changes, source_covers(start, end, first=first, last=last, now=datetime.now(UTC))
 
 
 def read_topic(
@@ -173,14 +175,14 @@ def main() -> None:
         port=env.get("SQL_PORT", "1433"),
         database=env.get("SQL_DATABASE", "BankingDB"),
         user=env.get("RECON_DB_USER", "reconciler"),
-        password=env["RECON_DB_PASSWORD"],
+        password=required("RECON_DB_PASSWORD"),
     )
     warehouse = psycopg.connect(
         host=env.get("POSTGRES_HOST", "localhost"),
         port=env.get("POSTGRES_PORT", "5432"),
-        dbname=env["POSTGRES_DB"],
-        user=env["POSTGRES_USER"],
-        password=env["POSTGRES_PASSWORD"],
+        dbname=required("POSTGRES_DB"),
+        user=required("POSTGRES_USER"),
+        password=required("POSTGRES_PASSWORD"),
     )
 
     failed = False

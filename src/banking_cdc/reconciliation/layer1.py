@@ -13,6 +13,8 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
+TOPIC_RETENTION = timedelta(days=7)  # R-3.2, ADR-0005
+
 # table -> (primary key column, carries amount and currency)
 TABLES: Mapping[str, tuple[str, bool]] = {
     "CUSTOMERS": ("customer_id", False),
@@ -75,7 +77,26 @@ def window(day: date, until: datetime | None = None) -> tuple[datetime, datetime
         raise ValueError("--until needs a UTC offset, for example 2026-12-07T14:00:00+00:00")
     if not start < until <= end:
         raise ValueError("--until must fall inside the requested date")
-    return start, until
+    return start, until.astimezone(UTC)
+
+
+def source_covers(
+    start: datetime,
+    end: datetime,
+    *,
+    first: datetime | None,
+    last: datetime | None,
+    now: datetime,
+) -> bool:
+    """Whether both sides can still show every change in ``[start, end)``.
+
+    ``first`` and ``last`` bound what CDC capture has recorded. Without ``last >= end`` a
+    stopped capture job would leave both sides empty and equal. ``now`` is only used for
+    topic retention, which runs on the wall clock.
+    """
+    if first is None or last is None:
+        return False
+    return first <= start and last >= end and start >= now - TOPIC_RETENTION
 
 
 def change_from_event(table: str, event: Mapping[str, Any]) -> Change | None:
@@ -147,7 +168,7 @@ def compare(source: Iterable[Change], cdc: Iterable[Change]) -> Result:
 def status(result: Result, *, source_complete: bool) -> str:
     """Any unexplained difference fails (AGENTS.md rule 10).
 
-    ``INCOMPLETE`` means the change tables no longer (or did not yet) cover the whole window, so
+    ``INCOMPLETE`` means a side does not cover the whole window (see ``source_covers``), so
     matching counts would prove nothing.
     """
     if not source_complete:
