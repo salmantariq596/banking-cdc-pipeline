@@ -69,7 +69,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Configure checkpoint location: `/checkpoints/bronze`
   - **Verification**: Run streaming job for 5 minutes with active simulator, verify Parquet files created in `/data/bronze/table_name=TRANSACTIONS/event_date=2024-XX-XX/`, read Parquet file and validate CDC envelope structure (before, after, op, ts_ms)
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 19.4_
-  - **Status (2026-12-07): implemented and verified except R-19.4 (1,000 events/s; the initial load did about 640/s on this host).** `src/banking_cdc/bronze`, `infra/docker/spark`, `make bronze`, guide `docs/guides/bronze-landing.md` (lists the differences from the text above, incl. PII masking per ADR-0004). **Verified:** 423,880 records loaded, counts equal Kafka offsets, no duplicates or unmasked PII; exact after a kill mid-batch; live lag 71 s and 81 s (one unexplained earlier run reached 362 s).
+  - **Status (2026-12-07): implemented and verified except R-19.4 under sustained live load.** Backlog drain: 447,177 records in 201 s (about 2,200/s); an earlier load did about 640/s (difference unexplained). `src/banking_cdc/bronze`, `infra/docker/spark`, `make bronze`, guide `docs/guides/bronze-landing.md` (lists the differences from the text above, incl. PII masking per ADR-0004). **Verified:** 423,880 records loaded, counts equal Kafka offsets, no duplicates or unmasked PII; exact after a kill mid-batch; live lag 71 s and 81 s (one unexplained earlier run reached 362 s).
 
 - [ ] 6. Reconciliation Layer 1 - Source to CDC Verification
   - Create PostgreSQL schema: `reconciliation` with table `layer1_source_to_cdc` (table_name, check_date, source_count, cdc_count, diff_count, diff_pct, status, checked_at)

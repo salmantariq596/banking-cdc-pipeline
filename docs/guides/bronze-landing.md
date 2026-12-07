@@ -61,8 +61,11 @@ anything into them; `approved_by` (a staff identifier) stays clear for audit. Th
 - Killed mid-batch and restarted: counts matched Kafka again, no duplicates.
 - Live runs: slowest record on disk after 71 s and 81 s. One earlier run reached 362 s (over the
   5-minute target of R-4.5); its logs were not kept, and a repeat with the same load gave 81 s.
-- **Not met / not verified:** R-19.4 (1,000 events per second). The initial load processed about
-  640 records per second on this host.
+- With free text and keys masked: drained 447,177 records in 201 s (about 2,200 per second,
+  including Spark startup). Row counts and distinct offsets equal Kafka for all five tables.
+- R-19.4 (1,000 events per second): met when draining a backlog in the run above, although the
+  earlier 423,880-record load managed only about 640 per second (cause of the difference not
+  established). **Not verified** under a sustained live load; the simulator cannot produce that rate.
 
 ## Troubleshooting
 
