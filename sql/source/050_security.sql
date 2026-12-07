@@ -18,6 +18,12 @@ ELSE
     ALTER LOGIN debezium WITH PASSWORD = N'$(DEBEZIUM_DB_PASSWORD)';
 GO
 
+-- Read-only server DMV access so Debezium can report a stopped SQL Server Agent (otherwise CDC
+-- capture stops silently). sys.sp_cdc_help_jobs would need db_owner, which a CDC reader must not
+-- have: Debezium logs one harmless warning about it at startup.
+GRANT VIEW SERVER PERFORMANCE STATE TO debezium;
+GO
+
 IF SUSER_ID(N'banking_app') IS NULL
     CREATE LOGIN banking_app WITH PASSWORD = N'$(APP_DB_PASSWORD)', DEFAULT_DATABASE = BankingDB, CHECK_POLICY = ON;
 ELSE
@@ -27,7 +33,7 @@ GO
 USE BankingDB;
 GO
 
--- Debezium: snapshot reads and change-table reads. Exact grants are re-verified in Task 4.
+-- Debezium: snapshot reads and change-table reads (verified with the connector in Task 4).
 IF DATABASE_PRINCIPAL_ID(N'debezium') IS NULL
     CREATE USER debezium FOR LOGIN debezium;
 GO

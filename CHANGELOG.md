@@ -10,6 +10,9 @@ versioning: [SemVer](https://semver.org/).
 - Project core instructions for AI assistants (`AGENTS.md`, `CLAUDE.md`, `.kiro/steering/`,
   `.github/copilot-instructions.md`).
 - Design review of the Kiro spec and ADRs 0001-0004.
+- Debezium SQL Server connector (Task 4): config in `connectors/`, `make connector-deploy` and
+  `make connector-status`, ADR-0005 (CDC event contract), guide `docs/guides/cdc-connector.md`.
+  The CDC capture job scans continuously, cutting commit-to-Kafka latency from 1-5 s to p50 ~0.4 s.
 - SQL Server source system: tables, constraints, stored procedures with locking and idempotency,
   CDC on all tables, least-privilege logins (Task 2).
 - Python data generator and TPS simulator with an in-memory reference bank, CLI and tests (Task 3).

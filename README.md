@@ -38,7 +38,7 @@ flowchart LR
 | Source system | SQL Server 2022, stored procedures, native CDC | ✅ Implemented (Task 2) |
 | Data generator & simulator | Python 3.12, Faker, seeded and resumable | ✅ Implemented (Task 3) |
 | Local platform | Docker Compose, KRaft Kafka 4 (Confluent 8.4.1), Schema Registry, Debezium 3.7.1 | ✅ Implemented (Task 1) |
-| CDC connector | Debezium SQL Server connector | ⏳ Task 4 |
+| CDC connector | Debezium SQL Server connector, Avro, sub-second latency | ✅ Implemented (Task 4) |
 | Bronze / Silver | PySpark Structured Streaming, Parquet | ⏳ Tasks 5, 9-11 |
 | Warehouse | PostgreSQL 17, dbt Core | ⏳ Tasks 12-16 |
 | Reconciliation | Python + SQL, audit tables | ⏳ Tasks 6, 17-20 |
@@ -58,6 +58,7 @@ make setup                    # virtualenv, dev tools, pre-commit hooks
 make up                       # SQL Server, Kafka, Schema Registry, Kafka Connect, PostgreSQL
 make db-init                  # schema, procedures, CDC, least-privilege logins
 make seed                     # 10k customers, 20k accounts, 90 days of history
+make connector-deploy         # Debezium snapshot + streaming into Kafka (docs/guides/cdc-connector.md)
 make simulate TPS=100 DURATION=60
 ```
 

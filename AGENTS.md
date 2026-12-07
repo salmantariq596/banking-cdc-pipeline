@@ -57,7 +57,7 @@ sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
 src/banking_cdc/          Python package: config, data generator, simulator, later spark/reconciliation
 tests/unit/               fast tests, no containers
 tests/integration/        need the docker stack (marked `integration`)
-scripts/                  operational helpers (db init, GitHub setup)
+scripts/                  operational helpers (db init, connector deploy, GitHub setup)
 data/                     local lake storage (gitignored)
 ```
 
@@ -133,6 +133,8 @@ make up              # start core stack (SQL Server, Kafka, Schema Registry, Con
 make db-init         # create BankingDB schema, CDC, procedures (idempotent)
 make seed            # generate customers, accounts, 90 days of history
 make simulate TPS=100 DURATION=60
+make connector-deploy  # create/update the Debezium connector, wait until RUNNING
+make connector-status
 make down / make clean
 ```
 
