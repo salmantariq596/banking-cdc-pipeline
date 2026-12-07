@@ -32,9 +32,18 @@ integers; Silver converts them.
 
 Only the columns listed in `src/banking_cdc/bronze/masking.py` pass through. Everything else is
 replaced by a keyed HMAC-SHA256 pseudonym, so a column added to the source later is masked until
-it is reviewed. Free-text columns (`description`, `reason`) are masked because a caller can type
-anything into them; `approved_by` (a staff identifier) stays clear for audit. The account number inside the opening deposit's `transaction_reference`
-(`OPEN-<account_number>`) is masked too. Kafka topics still hold the raw values.
+it is reviewed. Caller-supplied text (`description`, `reason`, `transaction_reference`,
+`transfer_reference`, `reversal_reference`) is masked because a caller can type anything into it.
+Equal references still give equal pseudonyms, so uniqueness checks work; to look one up, hash it
+with the same key. The opening deposit keeps its shape, `OPEN-<masked account_number>`. Link
+transfer legs and reversals by their id columns, not by reference text. Kafka topics still hold the
+raw values.
+
+Known gaps (follow-ups):
+
+- `approved_by` stays clear for audit, but the source only checks that it is not empty.
+- A restart with a different `PII_HMAC_KEY` is not detected and would mix two sets of pseudonyms.
+- A message's schema is not checked against its topic; only `before` and `after` are masked.
 
 ## Delivery guarantees
 

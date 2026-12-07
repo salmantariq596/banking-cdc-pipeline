@@ -12,7 +12,8 @@ import hashlib
 import hmac
 from collections.abc import Mapping
 
-# Free-text columns (description, reason) are left out on purpose: callers may type PII there.
+# Caller-supplied text (description, reason, the *_reference columns) is left out on purpose:
+# nothing at the source stops a caller typing PII there.
 SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
     "CUSTOMERS": frozenset({"customer_id", "customer_number", "created_at", "updated_at"}),
     "ACCOUNTS": frozenset(
@@ -31,7 +32,6 @@ SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
     "TRANSACTIONS": frozenset(
         [
             "transaction_id",
-            "transaction_reference",
             "account_id",
             "transaction_type",
             "amount",
@@ -47,7 +47,6 @@ SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
     "TRANSFERS": frozenset(
         [
             "transfer_id",
-            "transfer_reference",
             "source_account_id",
             "target_account_id",
             "amount",
@@ -60,7 +59,6 @@ SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
     "REVERSALS": frozenset(
         [
             "reversal_id",
-            "reversal_reference",
             "original_transaction_id",
             "reversal_transaction_id",
             "amount",
@@ -103,11 +101,11 @@ def mask_row(table: str, row: Mapping[str, object] | None, key: bytes) -> dict[s
     for column, value in row.items():
         if value is None:
             masked[column] = None
-        elif column not in safe:
-            masked[column] = pseudonym(value, key)
         elif column == "transaction_reference" and str(value).startswith(_OPENING_PREFIX):
             account_number = str(value).removeprefix(_OPENING_PREFIX)
             masked[column] = _OPENING_PREFIX + pseudonym(account_number, key)
+        elif column not in safe:
+            masked[column] = pseudonym(value, key)
         else:
             masked[column] = value
     return masked

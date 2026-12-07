@@ -14,7 +14,8 @@ from banking_cdc.bronze.masking import SAFE_COLUMNS, load_key, mask_row, pseudon
 KEY = b"k" * 32
 PII = {"full_name", "email", "phone_number", "national_id", "address", "date_of_birth",
        "account_number"}  # fmt: skip
-FREE_TEXT = {"description", "reason"}
+REFERENCES = {"transaction_reference", "transfer_reference", "reversal_reference"}
+CALLER_TEXT = {"description", "reason"} | REFERENCES
 DDL = Path(__file__).parents[2] / "sql" / "source" / "020_tables.sql"
 
 
@@ -30,7 +31,7 @@ def test_every_non_pii_column_in_the_ddl_has_been_reviewed() -> None:
             table = match.group(1)
         elif table and (match := re.match(r"        ([a-z_]+) +[A-Z]", line)):
             columns.setdefault(table, set()).add(match.group(1))
-    assert {t: c - PII - FREE_TEXT for t, c in columns.items()} == {
+    assert {t: c - PII - CALLER_TEXT for t, c in columns.items()} == {
         t: set(c) for t, c in SAFE_COLUMNS.items()
     }
 
@@ -78,3 +79,16 @@ def test_empty_short_and_placeholder_keys_are_refused(value: str) -> None:
 def test_free_text_is_masked() -> None:
     row = mask_row("TRANSFERS", {"transfer_id": 1, "description": "Rent to a person"}, KEY)
     assert row == {"transfer_id": 1, "description": pseudonym("Rent to a person", KEY)}
+
+
+@pytest.mark.parametrize(
+    ("table", "column"),
+    [
+        ("TRANSACTIONS", "transaction_reference"),
+        ("TRANSFERS", "transfer_reference"),
+        ("REVERSALS", "reversal_reference"),
+    ],
+)
+def test_caller_supplied_references_are_masked(table: str, column: str) -> None:
+    masked = mask_row(table, {column: "rent-for-a-person"}, KEY)
+    assert masked == {column: pseudonym("rent-for-a-person", KEY)}
