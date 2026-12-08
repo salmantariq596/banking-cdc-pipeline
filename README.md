@@ -43,7 +43,7 @@ flowchart LR
 | Silver | PySpark | ⏳ Tasks 9-11 |
 | Warehouse | PostgreSQL 17, dbt Core | ⏳ Tasks 12-16 |
 | Reconciliation | Python + SQL, audit tables | 🟡 Layer 1 (Task 6); layers 2-4 in Tasks 17-20 |
-| Fraud detection | Kafka Streams (Java 21), Spark | ⏳ Tasks 7, 24 |
+| Fraud detection | Kafka Streams (Java 21), Spark | 🟡 Real-time rules (Task 7); batch in Task 24 |
 | Orchestration & monitoring | Airflow, Prometheus, Grafana | ⏳ Tasks 21-23, 28 |
 
 Full plan: [.kiro/specs/banking-cdc-pipeline/tasks.md](.kiro/specs/banking-cdc-pipeline/tasks.md).

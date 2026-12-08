@@ -94,6 +94,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Configure streams: processing.guarantee = "exactly_once_v2", state.dir = "/tmp/kafka-streams"
   - **Verification**: Deploy app, generate 10 rapid transactions from same account, verify fraud alert published to banking.fraud.alerts within 5 seconds, check RocksDB state store directory created, measure latency < 100ms
   - _Requirements: 13.1, 13.2, 13.3, 13.5, 13.6, 13.7, 19.6_
+  - **Status (2026-12-08): implemented and verified except the 100 ms target.** `fraud-detection-streams/`, `make fraud`, guide `docs/guides/fraud-detection.md`; rule definitions differ from the text above per ADR-0007 (incl. 5 per hour, no jackson, no geographic rule). **Verified:** 8 unit tests; 10 rapid transactions raised velocity and anomaly alerts, 0.4-1.7 s from commit with a warmed-up consumer; RocksDB stores created; counts continued after a restart. Event-to-alert is mostly under 0.6 s, not under 100 ms.
 
 - [ ] 8. PII Masking UDF for Kafka Streams
   - Create Kafka Streams UDF: `mask_account_number` (preserve last 4 digits: "****1234"), `hash_phone` (SHA-256 hex), `hash_national_id` (SHA-256 hex), `tokenize_email` (format-preserving: "j***@e***.com")
