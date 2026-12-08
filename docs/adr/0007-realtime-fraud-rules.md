@@ -33,6 +33,6 @@ Thresholds live in `Rules.java` and can be set with `FRAUD_*` environment variab
 - Reversed transactions stay in the history.
 - Transaction ids are remembered for 14 days (at most 10,000 per account). A redelivery older than
   that, for example after a connector re-snapshot, enters the statistics again: reset the app then.
-- Past 10,000 retained transactions an account's oldest ones are dropped, so its window counts are
-  a lower bound. The velocity rule still fires; the counts in the alert are then incomplete.
+- Past 10,000 retained transactions an account's earliest arrivals are dropped, so its window
+  counts can be too low. A burst that has just arrived is still counted.
 - Rebuilding state from scratch needs the source topic, which keeps 7 days.

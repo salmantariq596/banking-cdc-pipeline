@@ -22,13 +22,18 @@ The app keeps its input position and account state in Kafka. Deleting only `bank
 does **not** bring old alerts back. To rebuild everything:
 
 ```bash
-docker rm -f banking-fraud-detection
+docker stop -t 60 banking-fraud-detection
+
+# Delete the input position first. Nothing else is touched unless this succeeds.
+docker exec banking-kafka kafka-consumer-groups --bootstrap-server kafka:29092   --delete --group fraud-detection | grep "was successful" &&
 for topic in banking.fraud.alerts fraud-detection-by-account-repartition fraud-detection-account-activity-changelog; do
-  docker exec banking-kafka kafka-topics --bootstrap-server kafka:29092 --delete --topic "$topic"
-done
-docker exec banking-kafka kafka-consumer-groups --bootstrap-server kafka:29092 --delete --group fraud-detection
-make fraud
+  docker exec banking-kafka kafka-topics --bootstrap-server kafka:29092 --delete --topic "$topic" || break
+done &&
+docker rm banking-fraud-detection && make fraud
 ```
+
+If the group is reported as not empty, wait a minute (its membership has to expire) and run the
+block again. Removing the container clears the local state.
 
 This rebuilds only from what the source topic still holds (7 days), so older history is lost.
 

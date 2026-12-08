@@ -226,6 +226,23 @@ class FraudTopologyTest {
     }
 
     @Test
+    void aLateBurstIsCountedEvenWhenTheAccountIsAtCapacity() {
+        var activity = new AccountActivity();
+        long later = START + Duration.ofDays(1).toMillis();
+        for (int id = 1; id <= AccountActivity.MAX_RECENT; id++) {
+            activity.add(new Transaction(id, 7, BigDecimal.ONE, later + id, true), 10);
+        }
+
+        AccountActivity.Assessment seen = null;
+        for (int i = 1; i <= 6; i++) {
+            seen = activity.add(
+                    new Transaction(100_000 + i, 7, BigDecimal.ONE, START + i * MINUTE, true), 10);
+        }
+
+        assertEquals(6, seen.count1h());
+    }
+
+    @Test
     void activitySurvivesTheStateStoreRoundTrip() {
         var activity = new AccountActivity();
         activity.add(new Transaction(1, 7, new BigDecimal("12.3400"), START, true), 10);

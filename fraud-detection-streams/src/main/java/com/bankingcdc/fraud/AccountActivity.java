@@ -10,8 +10,6 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serdes;
@@ -33,15 +31,13 @@ final class AccountActivity {
 
     private record Seen(long id, long timeMillis) {}
 
-    private static final Comparator<Seen> BY_TIME = Comparator.comparingLong(Seen::timeMillis);
-
     /** What one transaction looked like against the account at that moment. */
     record Assessment(int count1h, int count24h, int count7d, BigDecimal zScore) {}
 
     private long count;
     private BigDecimal mean = BigDecimal.ZERO;
     private BigDecimal m2 = BigDecimal.ZERO;
-    private final List<Seen> recent = new ArrayList<>(); // ordered by transaction time
+    private final List<Seen> recent = new ArrayList<>(); // in arrival order
     private long newest = Long.MIN_VALUE;
 
     /**
@@ -60,18 +56,17 @@ final class AccountActivity {
         mean = mean.add(delta.divide(BigDecimal.valueOf(count), MATH), MATH);
         m2 = m2.add(delta.multiply(t.amount().subtract(mean), MATH), MATH);
 
-        var seen = new Seen(t.id(), t.timeMillis());
-        int at = Collections.binarySearch(recent, seen, BY_TIME);
-        recent.add(at < 0 ? -at - 1 : at, seen);
+        recent.add(new Seen(t.id(), t.timeMillis()));
         newest = Math.max(newest, t.timeMillis());
+        long[] times = recent.stream().mapToLong(Seen::timeMillis).sorted().toArray();
         var assessment = new Assessment(
-                busiest(t.timeMillis(), HOUR),
-                busiest(t.timeMillis(), DAY),
-                busiest(t.timeMillis(), WEEK),
+                busiest(times, t.timeMillis(), HOUR),
+                busiest(times, t.timeMillis(), DAY),
+                busiest(times, t.timeMillis(), WEEK),
                 zScore);
         recent.removeIf(s -> s.timeMillis() <= newest - KEEP);
         if (recent.size() > MAX_RECENT) {
-            recent.remove(0); // the oldest
+            recent.remove(0); // the earliest arrival, so a late burst is still counted
         }
         return assessment;
     }
@@ -92,15 +87,15 @@ final class AccountActivity {
      * {@code time}. Looking only backwards from {@code time} would miss a burst whose events arrive
      * out of order. One pass: both ends of the window only move forward.
      */
-    private int busiest(long time, long length) {
+    private static int busiest(long[] times, long time, long length) {
         int most = 0;
         int first = 0;
-        for (int last = 0; last < recent.size(); last++) {
-            long end = recent.get(last).timeMillis();
+        for (int last = 0; last < times.length; last++) {
+            long end = times[last];
             if (end >= time + length) {
                 break;
             }
-            while (recent.get(first).timeMillis() <= end - length) {
+            while (times[first] <= end - length) {
                 first++;
             }
             if (end >= time) {
@@ -146,7 +141,6 @@ final class AccountActivity {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        activity.recent.sort(BY_TIME); // state written by 0.1.0 before this was in arrival order
         return activity;
     }
 }
