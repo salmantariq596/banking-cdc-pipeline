@@ -18,7 +18,7 @@ WORKERS ?= 8
 
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
-        connector-deploy connector-status bronze
+        connector-deploy connector-status bronze warehouse-init reconcile-l1
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -107,3 +107,12 @@ connector-status: ## Show the Debezium connector and task status
 
 bronze: env-check ## Land CDC topics in data/bronze (Ctrl-C stops; ARGS=--once drains and exits)
 	$(COMPOSE) --profile bronze run --rm --build bronze $(ARGS)
+
+# --- Warehouse and reconciliation ------------------------------------------------------------
+
+warehouse-init: ## Apply sql/warehouse to a running warehouse (idempotent)
+	$(COMPOSE) exec -T postgres sh -c 'for f in /docker-entrypoint-initdb.d/*.sql; do psql -q -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -f "$$f" || exit 1; done'
+
+reconcile-l1: ## Source vs Kafka: make reconcile-l1 DATE=YYYY-MM-DD [UNTIL=...+00:00]
+	test -n "$(DATE)" || { echo "Usage: make reconcile-l1 DATE=YYYY-MM-DD"; exit 1; }
+	$(VENV_BIN)/banking-reconcile-l1 --date $(DATE) $(if $(UNTIL),--until $(UNTIL))

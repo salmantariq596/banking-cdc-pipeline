@@ -136,6 +136,8 @@ make simulate TPS=100 DURATION=60
 make connector-deploy  # create/update the Debezium connector, wait until RUNNING
 make connector-status
 make bronze            # CDC topics to data/bronze (ARGS=--once drains and exits)
+make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
+make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table
 make down / make clean
 ```
 

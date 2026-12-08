@@ -27,6 +27,7 @@ services:
       # Used only by scripts/db/init-source.sh to create least-privilege logins.
       DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD:?Set DEBEZIUM_DB_PASSWORD in .env}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
+      RECON_DB_PASSWORD: ${RECON_DB_PASSWORD:?Set RECON_DB_PASSWORD in .env}
     ports:
       - "127.0.0.1:1433:1433"
     volumes:
@@ -173,6 +174,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      RECON_WRITER_PASSWORD: ${RECON_WRITER_PASSWORD:?Set RECON_WRITER_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:

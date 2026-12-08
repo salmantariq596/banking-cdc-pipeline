@@ -10,6 +10,9 @@ versioning: [SemVer](https://semver.org/).
 - Project core instructions for AI assistants (`AGENTS.md`, `CLAUDE.md`, `.kiro/steering/`,
   `.github/copilot-instructions.md`).
 - Design review of the Kiro spec and ADRs 0001-0004.
+- Layer 1 reconciliation (Task 6): source changes matched to Kafka events, `make reconcile-l1`,
+  ADR-0006. Needs the new `RECON_DB_PASSWORD` in `.env`.
+- Connector deploy script no longer fails with curl error 23 under Git Bash.
 - Bronze landing (Task 5): Spark streaming job writing masked CDC events to partitioned Parquet,
   `make bronze`, guide `docs/guides/bronze-landing.md`.
 - Debezium SQL Server connector (Task 4): config in `connectors/`, `make connector-deploy` and
