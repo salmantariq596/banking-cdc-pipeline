@@ -58,6 +58,7 @@ sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
 src/banking_cdc/          Python package: config, data generator, simulator, later spark/reconciliation
 tests/unit/               fast tests, no containers
 tests/integration/        need the docker stack (marked `integration`)
+tests/spark/              Spark job tests, run in the Spark image (`make test-spark`)
 scripts/                  operational helpers (db init, connector deploy, GitHub setup)
 data/                     local lake storage (gitignored)
 ```
@@ -137,6 +138,8 @@ make simulate TPS=100 DURATION=60
 make connector-deploy  # create/update the Debezium connector, wait until RUNNING
 make connector-status
 make bronze            # CDC topics to data/bronze (ARGS=--once drains and exits)
+make silver DATE=YYYY-MM-DD  # Bronze to typed Silver for one day
+make test-spark        # Spark job tests inside the Spark image
 make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
 make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table
 make fraud             # build, test and start the fraud detection app

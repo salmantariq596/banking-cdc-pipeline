@@ -214,6 +214,22 @@ services:
     logging: *default-logging
     networks: [banking]
 
+  # Bronze to Silver batch job (Task 9), started with `make silver DATE=...`.
+  silver:
+    build:
+      context: ./spark
+    image: banking-cdc/spark:4.1.4
+    container_name: banking-silver
+    profiles: [silver]
+    entrypoint:
+      [spark-submit, --master, "local[2]", --driver-memory, 1g, /app/src/banking_cdc/silver/cdc_processor.py]
+    volumes:
+      - ../../src:/app/src:ro
+      - ../../data:/data
+    mem_limit: 2g
+    logging: *default-logging
+    networks: [banking]
+
   # Real-time fraud rules (Task 7), started with `make fraud`.
   fraud-detection:
     build:

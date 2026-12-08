@@ -117,6 +117,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Write to Silver Parquet: `/data/silver/<table_name>/event_date=<DATE>`, mode = "overwrite"
   - **Verification**: Process 1 day of Bronze data with 10,000 events, verify Silver Parquet created, check all 4 CDC op types handled correctly, benchmark throughput > 10,000 events/sec on local machine
   - _Requirements: 2.5, 2.6, 2.7, 4.3, 19.3_
+  - **Status (2026-12-09)**: implemented and verified on real data except throughput: about 2,000 events per second including Spark startup, target 10,000. See `docs/guides/silver-processing.md`.
 
 - [ ] 10. Spark Data Quality and Cleansing
   - Create PySpark job: `data_quality.py` with Great Expectations integration
