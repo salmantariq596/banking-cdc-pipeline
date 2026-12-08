@@ -117,6 +117,20 @@ class FraudTopologyTest {
         assertEquals(1, found.size());
         assertEquals(5L, found.get(0).get("transaction_id")); // the one that completed the burst
         assertEquals(6, found.get(0).get("count_1h"));
+        assertEquals(6, found.get(0).get("count_24h"));
+    }
+
+    @Test
+    void aLateBurstIsStillCountedAfterAMuchNewerEvent() {
+        // During a replay one source partition can run days ahead of another.
+        withdraw(100, "10", START + Duration.ofDays(8).toMillis());
+        for (int i = 1; i <= 6; i++) {
+            withdraw(i, "10", START + i * MINUTE);
+        }
+
+        var found = raised();
+        assertEquals(1, found.size());
+        assertEquals(6, found.get(0).get("count_1h"));
     }
 
     @Test

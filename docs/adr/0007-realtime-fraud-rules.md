@@ -31,4 +31,6 @@ Thresholds live in `Rules.java` and can be set with `FRAUD_*` environment variab
 - Arrival order can change which transaction of a burst carries the alert, and what history an
   anomaly is compared with.
 - Reversed transactions stay in the history.
+- Transaction ids are remembered for 14 days (at most 10,000 per account). A redelivery older than
+  that, for example after a connector re-snapshot, enters the statistics again: reset the app then.
 - Rebuilding state from scratch needs the source topic, which keeps 7 days.

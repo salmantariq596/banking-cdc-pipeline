@@ -16,7 +16,7 @@ import org.apache.kafka.common.serialization.Serdes;
 
 /**
  * State for one account: a running mean and variance of amounts (Welford) over all history, and
- * the transactions of the last 7 days for the 1 h, 24 h and 7 d windows. Decimal arithmetic only.
+ * recent transactions for the 1 h, 24 h and 7 d windows. Decimal arithmetic only.
  */
 final class AccountActivity {
 
@@ -24,6 +24,10 @@ final class AccountActivity {
     private static final long HOUR = Duration.ofHours(1).toMillis();
     private static final long DAY = Duration.ofDays(1).toMillis();
     private static final long WEEK = Duration.ofDays(7).toMillis();
+    /** The longest window plus the topic retention, which bounds how late an event can arrive. */
+    private static final long KEEP = 2 * WEEK;
+    /** Bounds the stored value for a very busy account; counts stop rising beyond it. */
+    static final int MAX_RECENT = 10_000;
 
     private record Seen(long id, long timeMillis) {}
 
@@ -55,11 +59,14 @@ final class AccountActivity {
         recent.add(new Seen(t.id(), t.timeMillis()));
         newest = Math.max(newest, t.timeMillis());
         var assessment = new Assessment(
-                busiestHour(t.timeMillis()),
-                within(t.timeMillis(), DAY),
-                within(t.timeMillis(), WEEK),
+                busiest(t.timeMillis(), HOUR),
+                busiest(t.timeMillis(), DAY),
+                busiest(t.timeMillis(), WEEK),
                 zScore);
-        recent.removeIf(s -> s.timeMillis() <= newest - WEEK);
+        recent.removeIf(s -> s.timeMillis() <= newest - KEEP);
+        if (recent.size() > MAX_RECENT) {
+            recent.remove(0); // the earliest arrival
+        }
         return assessment;
     }
 
@@ -75,13 +82,13 @@ final class AccountActivity {
     }
 
     /**
-     * The most transactions in any one-hour window that contains {@code time}. Looking only
+     * The most transactions in any window of {@code length} that contains {@code time}. Looking only
      * backwards from {@code time} would miss a burst whose events arrive out of order.
      */
-    private int busiestHour(long time) {
+    private int busiest(long time, long length) {
         return recent.stream()
-                .filter(s -> s.timeMillis() >= time && s.timeMillis() < time + HOUR)
-                .mapToInt(s -> within(s.timeMillis(), HOUR))
+                .filter(s -> s.timeMillis() >= time && s.timeMillis() < time + length)
+                .mapToInt(s -> within(s.timeMillis(), length))
                 .max()
                 .orElse(0);
     }
