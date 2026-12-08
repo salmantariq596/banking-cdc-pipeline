@@ -16,6 +16,22 @@ docker logs -f banking-fraud-detection
 On first start it reads the whole topic to build account history (about 4 minutes for 450,000
 events here). It also raises alerts for past streamed transactions that broke a rule.
 
+## Reset and rebuild
+
+The app keeps its input position and account state in Kafka. Deleting only `banking.fraud.alerts`
+does **not** bring old alerts back. To rebuild everything:
+
+```bash
+docker rm -f banking-fraud-detection
+for topic in banking.fraud.alerts fraud-detection-by-account-repartition fraud-detection-account-activity-changelog; do
+  docker exec banking-kafka kafka-topics --bootstrap-server kafka:29092 --delete --topic "$topic"
+done
+docker exec banking-kafka kafka-consumer-groups --bootstrap-server kafka:29092 --delete --group fraud-detection
+make fraud
+```
+
+This rebuilds only from what the source topic still holds (7 days), so older history is lost.
+
 ## Alert fields
 
 `account_id`, `transaction_id`, `rule_name` (`VELOCITY`, `ANOMALY`), `risk_score` (0-100),

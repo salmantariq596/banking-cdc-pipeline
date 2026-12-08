@@ -9,9 +9,11 @@ import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Random;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericRecord;
@@ -196,6 +198,31 @@ class FraudTopologyTest {
         send("c", 12, 8, "WITHDRAWAL", "-5000", START); // first ever for this account
 
         assertTrue(raised().isEmpty());
+    }
+
+    @Test
+    void windowCountsMatchABruteForceCountInAnyArrivalOrder() {
+        var random = new Random(7);
+        var activity = new AccountActivity();
+        var times = new ArrayList<Long>();
+        for (int id = 1; id <= 400; id++) {
+            long time = START + random.nextInt(600) * 10 * MINUTE; // about four days, with ties
+            times.add(time);
+
+            var seen = activity.add(new Transaction(id, 7, BigDecimal.ONE, time, true), 10);
+
+            assertEquals(busiest(times, time, 60 * MINUTE), seen.count1h());
+            assertEquals(busiest(times, time, 24 * 60 * MINUTE), seen.count24h());
+            assertEquals(busiest(times, time, 7 * 24 * 60 * MINUTE), seen.count7d());
+        }
+    }
+
+    private static int busiest(List<Long> times, long time, long length) {
+        return times.stream()
+                .filter(end -> end >= time && end < time + length)
+                .mapToInt(end -> (int) times.stream().filter(x -> x > end - length && x <= end).count())
+                .max()
+                .orElse(0);
     }
 
     @Test

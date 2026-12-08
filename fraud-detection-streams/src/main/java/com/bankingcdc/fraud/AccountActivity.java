@@ -10,6 +10,8 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import org.apache.kafka.common.serialization.Serde;
 import org.apache.kafka.common.serialization.Serdes;
@@ -31,13 +33,15 @@ final class AccountActivity {
 
     private record Seen(long id, long timeMillis) {}
 
+    private static final Comparator<Seen> BY_TIME = Comparator.comparingLong(Seen::timeMillis);
+
     /** What one transaction looked like against the account at that moment. */
     record Assessment(int count1h, int count24h, int count7d, BigDecimal zScore) {}
 
     private long count;
     private BigDecimal mean = BigDecimal.ZERO;
     private BigDecimal m2 = BigDecimal.ZERO;
-    private final List<Seen> recent = new ArrayList<>();
+    private final List<Seen> recent = new ArrayList<>(); // ordered by transaction time
     private long newest = Long.MIN_VALUE;
 
     /**
@@ -56,7 +60,9 @@ final class AccountActivity {
         mean = mean.add(delta.divide(BigDecimal.valueOf(count), MATH), MATH);
         m2 = m2.add(delta.multiply(t.amount().subtract(mean), MATH), MATH);
 
-        recent.add(new Seen(t.id(), t.timeMillis()));
+        var seen = new Seen(t.id(), t.timeMillis());
+        int at = Collections.binarySearch(recent, seen, BY_TIME);
+        recent.add(at < 0 ? -at - 1 : at, seen);
         newest = Math.max(newest, t.timeMillis());
         var assessment = new Assessment(
                 busiest(t.timeMillis(), HOUR),
@@ -65,7 +71,7 @@ final class AccountActivity {
                 zScore);
         recent.removeIf(s -> s.timeMillis() <= newest - KEEP);
         if (recent.size() > MAX_RECENT) {
-            recent.remove(0); // the earliest arrival
+            recent.remove(0); // the oldest
         }
         return assessment;
     }
@@ -82,22 +88,26 @@ final class AccountActivity {
     }
 
     /**
-     * The most transactions in any window of {@code length} that contains {@code time}. Looking only
-     * backwards from {@code time} would miss a burst whose events arrive out of order.
+     * The most transactions in any window ({@code end - length}, {@code end}] that contains
+     * {@code time}. Looking only backwards from {@code time} would miss a burst whose events arrive
+     * out of order. One pass: both ends of the window only move forward.
      */
     private int busiest(long time, long length) {
-        return recent.stream()
-                .filter(s -> s.timeMillis() >= time && s.timeMillis() < time + length)
-                .mapToInt(s -> within(s.timeMillis(), length))
-                .max()
-                .orElse(0);
-    }
-
-    /** Transactions in ({@code end - length}, {@code end}]. */
-    private int within(long end, long length) {
-        return (int) recent.stream()
-                .filter(s -> s.timeMillis() > end - length && s.timeMillis() <= end)
-                .count();
+        int most = 0;
+        int first = 0;
+        for (int last = 0; last < recent.size(); last++) {
+            long end = recent.get(last).timeMillis();
+            if (end >= time + length) {
+                break;
+            }
+            while (recent.get(first).timeMillis() <= end - length) {
+                first++;
+            }
+            if (end >= time) {
+                most = Math.max(most, last - first + 1);
+            }
+        }
+        return most;
     }
 
     static Serde<AccountActivity> serde() {
@@ -136,6 +146,7 @@ final class AccountActivity {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        activity.recent.sort(BY_TIME); // state written by 0.1.0 before this was in arrival order
         return activity;
     }
 }
