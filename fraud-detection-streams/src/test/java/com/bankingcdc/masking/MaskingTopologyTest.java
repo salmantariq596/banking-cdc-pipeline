@@ -126,8 +126,12 @@ class MaskingTopologyTest {
         row.put("customer_id", 1L);
         row.put("score", 5);
 
-        assertThrows(RuntimeException.class,
+        Throwable error = assertThrows(RuntimeException.class,
                 () -> run("CUSTOMERS", envelope(schema, null, row)));
+        while (error.getCause() != null) {
+            error = error.getCause();
+        }
+        assertEquals("Cannot mask required column CUSTOMERS.score", error.getMessage());
     }
 
     @Test
@@ -140,7 +144,8 @@ class MaskingTopologyTest {
 
     @Test
     void shortOrOddValuesRevealNothing() {
-        assertEquals("****", Masks.lastFour("1234"));
+        assertEquals("****", Masks.lastFour("1234567"));
+        assertEquals("****5678", Masks.lastFour("12345678"));
         assertEquals("***", Masks.email("not-an-email"));
         assertEquals("***", Masks.email("@x.com"));
     }

@@ -38,9 +38,9 @@ final class Masks {
         }
     }
 
-    /** {@code ****1234}. A value of four characters or fewer shows nothing. */
+    /** {@code ****1234}. A value under eight characters shows nothing: four would be most of it. */
     static String lastFour(String value) {
-        return value.length() > 4 ? "****" + value.substring(value.length() - 4) : "****";
+        return value.length() >= 8 ? "****" + value.substring(value.length() - 4) : "****";
     }
 
     /** {@code jane@example.com} becomes {@code j***@e***.com}. */

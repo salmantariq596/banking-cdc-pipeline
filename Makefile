@@ -118,6 +118,7 @@ fraud-alerts: ## Print fraud alerts from the beginning (Ctrl-C stops)
 	$(COMPOSE) exec schema-registry kafka-avro-console-consumer --bootstrap-server kafka:29092 --topic banking.fraud.alerts --from-beginning --consumer-property isolation.level=read_committed --property schema.registry.url=http://localhost:8081
 
 masking: env-check ## Build and start the PII masking stream
+	@grep -E '^PII_HMAC_KEY=.{32,}' .env | grep -qv '=CHANGE_ME' || { echo "Set PII_HMAC_KEY in .env (see .env.example)."; exit 1; }
 	$(COMPOSE) --profile masking up -d --build pii-masking
 
 warehouse-init: ## Apply sql/warehouse to a running warehouse (idempotent)
