@@ -238,6 +238,30 @@ services:
     logging: *default-logging
     networks: [banking]
 
+  # PII-masked copies of CUSTOMERS and ACCOUNTS (Task 8), started with `make masking`.
+  # Same Maven project as fraud detection, different main class.
+  pii-masking:
+    build:
+      context: ../../fraud-detection-streams
+    image: banking-cdc/pii-masking:0.1.0
+    container_name: banking-pii-masking
+    profiles: [masking]
+    restart: on-failure
+    entrypoint: ["java", "-XX:MaxRAMPercentage=60", "-cp", "/app/fraud-detection.jar", "com.bankingcdc.masking.MaskingApp"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      # Checked by the app itself, so other services do not require it.
+      PII_HMAC_KEY: ${PII_HMAC_KEY:-}
+    mem_limit: 768m
+    logging: *default-logging
+    networks: [banking]
+
   # ---- Optional: monitoring profile -------------------------------------------------
   kafka-exporter:
     image: danielqsj/kafka-exporter:v1.11.0

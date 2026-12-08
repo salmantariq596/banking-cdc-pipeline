@@ -51,7 +51,7 @@ Do not change a pinned version in a feature PR. Version bumps get their own PR.
 docs/                     architecture, ADRs, design review, guides, standards (playbook + master prompt)
 infra/docker/             docker-compose.yml and custom images (kafka-connect)
 infra/monitoring/         Prometheus config (Grafana dashboards later)
-fraud-detection-streams/  Kafka Streams fraud rules (Java, built in Docker)
+fraud-detection-streams/  Kafka Streams fraud rules and PII masking (Java, built in Docker)
 connectors/               Kafka Connect / Debezium connector configs (JSON)
 sql/source/               SQL Server DDL, CDC enablement, stored procedures (ordered, idempotent)
 sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
@@ -141,6 +141,7 @@ make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
 make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table
 make fraud             # build, test and start the fraud detection app
 make fraud-alerts      # print fraud alerts
+make masking           # start the PII-masked topic copies
 make down / make clean
 ```
 
