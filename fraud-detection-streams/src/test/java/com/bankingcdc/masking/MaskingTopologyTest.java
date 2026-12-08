@@ -152,6 +152,11 @@ class MaskingTopologyTest {
         assertEquals("***", Masks.email("jane@example.com (Jane Doe)"));
         assertEquals("***", Masks.email("jane@example.JaneDoeSmith"));
         assertEquals("****", Masks.lastFour("ask for Jane Doe"));
+        // A suffix is shown only if it is on the fixed list, so it cannot carry a surname.
+        assertEquals("***", Masks.email("a@Jane/Smith.Jones"));
+        assertEquals("***", Masks.email("a@jane.jones"));
+        assertEquals("j***@e***.ae", Masks.email("jane@example.co.ae"));
+        assertEquals("j***@e***.COM", Masks.email("jane@example.COM"));
     }
 
     @Test

@@ -15,9 +15,13 @@ final class Masks {
 
     private static final int MIN_KEY_BYTES = 32;
     private static final String ALGORITHM = "HmacSHA256";
-    /** Captures the only parts of an address that may be shown. */
-    private static final Pattern EMAIL =
-            Pattern.compile("([^@\\s])[^@\\s]*@([^@\\s])[^@\\s]*(\\.[A-Za-z]{2,6})");
+    /**
+     * Captures the only parts of an address that may be shown: two single characters and a suffix
+     * from a fixed list, so no free text from the source can survive.
+     */
+    private static final Pattern EMAIL = Pattern.compile(
+            "([a-z0-9])[a-z0-9._%+-]*@([a-z0-9])[a-z0-9.-]*(\\.(?:com|net|org|edu|gov|ae|sa|qa|kw|bh|om|pk|in|uk))",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern ENDS_IN_DIGITS = Pattern.compile("[0-9]{4}$");
 
     private final SecretKeySpec key;

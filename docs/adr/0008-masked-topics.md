@@ -16,7 +16,7 @@ cannot be enforced.
 1. Topics `banking.masked.CUSTOMERS` and `banking.masked.ACCOUNTS`, same keys and Avro types.
 2. `full_name`, `national_id`, `address`: keyed HMAC-SHA256, the same value Bronze produces.
    `email`: `j***@e***.com`. `phone_number`, `account_number`: `****` and the last four (nothing under eight characters, or if the last four are not digits). An email that is not a plain
-   address, or whose suffix exceeds six letters, becomes `***`.
+   address, or whose ending is not on a fixed list (`com`, `ae` and so on), becomes `***`.
    `date_of_birth`: null.
 3. Fail closed: unlisted columns are masked (text) or nulled; a required non-text one stops the app.
 4. A second main class in the `fraud-detection-streams` Maven project, run as its own service.
