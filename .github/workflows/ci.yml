@@ -93,7 +93,7 @@ jobs:
       - name: Validate docker compose (placeholder env)
         run: |
           cp .env.example .env
-          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring --profile bronze config --quiet
+          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring --profile bronze --profile fraud config --quiet
       - name: Lint Dockerfile
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
@@ -124,10 +124,27 @@ jobs:
         with:
           args: -color
 
+  java:
+    name: java (fraud detection build and tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: fraud-detection-streams/Dockerfile
+          failure-threshold: warning
+      # The image build compiles and runs the unit tests.
+      - name: Build and test
+        run: docker build --progress=plain -t banking-cdc/fraud-detection:ci fraud-detection-streams
+
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [hygiene, secrets, python, infra]
+    needs: [hygiene, secrets, python, infra, java]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -1,0 +1,17 @@
+{
+  "type": "record",
+  "name": "FraudAlert",
+  "namespace": "com.bankingcdc.fraud",
+  "doc": "One rule triggered by one transaction. Carries no PII and no amounts.",
+  "fields": [
+    {"name": "account_id", "type": "long"},
+    {"name": "transaction_id", "type": "long"},
+    {"name": "rule_name", "type": "string", "doc": "VELOCITY or ANOMALY"},
+    {"name": "risk_score", "type": "int", "doc": "0 to 100"},
+    {"name": "timestamp", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "Transaction time, UTC"},
+    {"name": "count_1h", "type": "int"},
+    {"name": "count_24h", "type": "int"},
+    {"name": "count_7d", "type": "int"},
+    {"name": "z_score", "type": ["null", "double"], "default": null}
+  ]
+}

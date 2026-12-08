@@ -18,7 +18,8 @@ WORKERS ?= 8
 
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
-        connector-deploy connector-status bronze warehouse-init reconcile-l1
+        connector-deploy connector-status bronze warehouse-init reconcile-l1 \
+        fraud fraud-alerts
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -66,11 +67,11 @@ up-monitoring: env-check ## Start core services plus Prometheus and kafka-export
 	$(COMPOSE) --profile monitoring ps
 
 down: ## Stop all services (keeps data volumes)
-	$(COMPOSE) --profile monitoring --profile bronze down
+	$(COMPOSE) --profile monitoring --profile bronze --profile fraud down
 
 clean: ## Stop all services AND DELETE their data volumes (asks first)
 	read -r -p "This deletes all local database and Kafka data. Type 'yes' to continue: " answer; \
-		[ "$$answer" = "yes" ] && $(COMPOSE) --profile monitoring --profile bronze down -v || echo "Aborted."
+		[ "$$answer" = "yes" ] && $(COMPOSE) --profile monitoring --profile bronze --profile fraud down -v || echo "Aborted."
 	[ ! -d data/bronze ] || echo "Kept data/bronze and data/checkpoints/bronze. Move both aside before the next 'make bronze'."
 
 logs: ## Follow logs (SERVICE=name for one service)
@@ -109,6 +110,12 @@ bronze: env-check ## Land CDC topics in data/bronze (Ctrl-C stops; ARGS=--once d
 	$(COMPOSE) --profile bronze run --rm --build bronze $(ARGS)
 
 # --- Warehouse and reconciliation ------------------------------------------------------------
+
+fraud: env-check ## Build and start the real-time fraud detection app
+	$(COMPOSE) --profile fraud up -d --build fraud-detection
+
+fraud-alerts: ## Print fraud alerts from the beginning (Ctrl-C stops)
+	$(COMPOSE) exec schema-registry kafka-avro-console-consumer --bootstrap-server kafka:29092 --topic banking.fraud.alerts --from-beginning --consumer-property isolation.level=read_committed --property schema.registry.url=http://localhost:8081
 
 warehouse-init: ## Apply sql/warehouse to a running warehouse (idempotent)
 	$(COMPOSE) exec -T postgres sh -c 'for f in /docker-entrypoint-initdb.d/*.sql; do psql -q -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -f "$$f" || exit 1; done'

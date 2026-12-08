@@ -35,7 +35,7 @@ playbook and this file disagree, this file wins for this repository.
 | CDC | Debezium SQL Server connector on Confluent Connect | `cp-kafka-connect:8.4.1` + Debezium `3.7.1.Final` |
 | Warehouse | PostgreSQL | `postgres:17.12` |
 | Batch | PySpark (Structured Streaming and batch) | `pyspark==4.1.4` on `python:3.12.14-slim-bookworm` |
-| Stream | Kafka Streams (Java 21) | later task |
+| Stream | Kafka Streams (Java 21), `fraud-detection-streams/` | Kafka `4.4.0`, Confluent serde `8.4.1`, `maven:3.9.16`, `eclipse-temurin:21.0.13.1_2-jre-noble` |
 | Modelling | dbt Core + dbt-postgres | later task |
 | Orchestration | Airflow 2.10+/3.x, LocalExecutor | later task |
 | Monitoring | Prometheus + kafka-exporter (+ Grafana later) | `prom/prometheus:v3.16.0`, `danielqsj/kafka-exporter:v1.11.0` |
@@ -51,6 +51,7 @@ Do not change a pinned version in a feature PR. Version bumps get their own PR.
 docs/                     architecture, ADRs, design review, guides, standards (playbook + master prompt)
 infra/docker/             docker-compose.yml and custom images (kafka-connect)
 infra/monitoring/         Prometheus config (Grafana dashboards later)
+fraud-detection-streams/  Kafka Streams fraud rules (Java, built in Docker)
 connectors/               Kafka Connect / Debezium connector configs (JSON)
 sql/source/               SQL Server DDL, CDC enablement, stored procedures (ordered, idempotent)
 sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
@@ -138,6 +139,8 @@ make connector-status
 make bronze            # CDC topics to data/bronze (ARGS=--once drains and exits)
 make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
 make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table
+make fraud             # build, test and start the fraud detection app
+make fraud-alerts      # print fraud alerts
 make down / make clean
 ```
 
