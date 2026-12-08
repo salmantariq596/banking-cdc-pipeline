@@ -71,7 +71,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 19.4_
   - **Status (2026-12-07): implemented and verified except R-19.4 under sustained live load.** Backlog drain: 447,177 records in 201 s (about 2,200/s); an earlier load did about 640/s (difference unexplained). `src/banking_cdc/bronze`, `infra/docker/spark`, `make bronze`, guide `docs/guides/bronze-landing.md` (lists the differences from the text above, incl. PII masking per ADR-0004). **Verified:** 423,880 records loaded, counts equal Kafka offsets, no duplicates or unmasked PII; exact after a kill mid-batch; live lag 71 s and 81 s (one unexplained earlier run reached 362 s).
 
-- [ ] 6. Reconciliation Layer 1 - Source to CDC Verification
+- [x] 6. Reconciliation Layer 1 - Source to CDC Verification
   - Create PostgreSQL schema: `reconciliation` with table `layer1_source_to_cdc` (table_name, check_date, source_count, cdc_count, diff_count, diff_pct, status, checked_at)
   - Create Python script: `layer1_source_cdc.py` using sqlalchemy and kafka-python
   - Query SQL Server CDC change tables: `SELECT COUNT(*) FROM cdc.dbo_CUSTOMERS_CT WHERE __$start_lsn >= ? GROUP BY CAST(__$start_lsn AS DATE)`
@@ -80,6 +80,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Insert results into `reconciliation.layer1_source_to_cdc`
   - **Verification**: Run script for yesterday's date, verify row inserted in reconciliation table, diff_pct < 0.1%, script runs without errors
   - _Requirements: 9.1, 9.2, 9.3, 9.6_
+  - **Status (2026-12-07): complete, amended per ADR-0006** (matches individual changes, not counts). `src/banking_cdc/reconciliation`, `make reconcile-l1`, guide `docs/guides/reconciliation.md`. **Verified:** yesterday had no changes (5 PASS rows, 0/0); today all 5 tables PASS (up to 11,156 changes a table); with the connector paused all 5 FAIL with the missing changes counted, and PASS after resuming; `reconciler` is denied PII columns; a future date is INCOMPLETE, not PASS. Not done here: 15-minute schedule (R-9.4) and alert delivery (R-9.5).
 
 ### Phase 3: Stream Processing - Fraud Detection
 

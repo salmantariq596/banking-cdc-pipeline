@@ -31,7 +31,7 @@ def load_env_file(path: Path) -> None:
         os.environ.setdefault(key, value)
 
 
-def _required(name: str) -> str:
+def required(name: str) -> str:
     value = os.environ.get(name, "")
     if not value or value.startswith("CHANGE_ME"):
         raise ConfigError(f"Environment variable {name} is not set (see .env.example)")
@@ -58,7 +58,7 @@ class SqlServerSettings:
             port=int(port_text),
             database=os.environ.get("SQL_DATABASE", "BankingDB"),
             user=os.environ.get("APP_DB_USER", "banking_app"),
-            password=_required("APP_DB_PASSWORD"),
+            password=required("APP_DB_PASSWORD"),
         )
 
     def __repr__(self) -> str:  # never print the password

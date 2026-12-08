@@ -1,12 +1,13 @@
 /*
   050_security.sql: least-privilege logins.
   Idempotent; re-running rotates passwords to the current .env values.
-  sqlcmd variables (supplied by scripts/db/init-source.sh): DEBEZIUM_DB_PASSWORD, APP_DB_PASSWORD
+  sqlcmd variables (supplied by scripts/db/init-source.sh): DEBEZIUM_DB_PASSWORD, APP_DB_PASSWORD, RECON_DB_PASSWORD
 
     debezium     reads source tables and change tables (CDC gating role). No write access.
     banking_app  data generator and simulator: EXECUTE on public procedures, SELECT on the few
                  non-PII columns it needs to pick accounts. It cannot write tables directly, so
                  every change goes through the procedures' business rules.
+    reconciler   reconciliation: log positions, keys and amounts in the change tables. No PII.
 */
 SET NOCOUNT ON;
 USE master;
@@ -63,4 +64,26 @@ IF DATABASE_PRINCIPAL_ID(N'banking_app') IS NULL
     CREATE USER banking_app FOR LOGIN banking_app;
 GO
 ALTER ROLE app_executor ADD MEMBER banking_app;
+GO
+
+-- Reconciliation (Task 6): column-level reads of the change tables, so no PII is visible.
+USE master;
+GO
+IF SUSER_ID(N'reconciler') IS NULL
+    CREATE LOGIN reconciler WITH PASSWORD = N'$(RECON_DB_PASSWORD)', DEFAULT_DATABASE = BankingDB, CHECK_POLICY = ON;
+ELSE
+    ALTER LOGIN reconciler WITH PASSWORD = N'$(RECON_DB_PASSWORD)';
+GO
+USE BankingDB;
+GO
+IF DATABASE_PRINCIPAL_ID(N'reconciler') IS NULL
+    CREATE USER reconciler FOR LOGIN reconciler;
+GO
+GRANT SELECT ON cdc.dbo_CUSTOMERS_CT (__$start_lsn, __$seqval, __$operation, customer_id) TO reconciler;
+GRANT SELECT ON cdc.dbo_ACCOUNTS_CT (__$start_lsn, __$seqval, __$operation, account_id) TO reconciler;
+GRANT SELECT ON cdc.dbo_TRANSACTIONS_CT (__$start_lsn, __$seqval, __$operation, transaction_id, amount, currency) TO reconciler;
+GRANT SELECT ON cdc.dbo_TRANSFERS_CT (__$start_lsn, __$seqval, __$operation, transfer_id, amount, currency) TO reconciler;
+GRANT SELECT ON cdc.dbo_REVERSALS_CT (__$start_lsn, __$seqval, __$operation, reversal_id) TO reconciler;
+GRANT SELECT ON cdc.lsn_time_mapping TO reconciler;
+GRANT SELECT ON cdc.change_tables TO reconciler;
 GO

@@ -1,0 +1,213 @@
+"""``banking-reconcile-l1``: compare CDC change tables with Debezium topics for one date.
+
+Exit code 0 when every table passes, 1 otherwise, so a scheduler can alert on it (R-9.5).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pymssql
+from confluent_kafka import Consumer, TopicPartition
+
+from banking_cdc.bronze.decode import decode_avro, registry_lookup
+from banking_cdc.config import load_env_file, required
+from banking_cdc.logging_setup import configure_logging
+from banking_cdc.reconciliation.layer1 import (
+    TABLES,
+    Change,
+    Result,
+    change_from_event,
+    compare,
+    source_covers,
+    status,
+    window,
+)
+
+LOG = logging.getLogger(__name__)
+TOPIC_PREFIX = "banking.BankingDB.dbo."
+_OPERATIONS = {1: "d", 2: "c", 4: "u"}  # 3 is the before image of an update
+
+
+def read_source(
+    connection: Any, table: str, start: datetime, end: datetime
+) -> tuple[list[Change], bool]:
+    """Changes committed in the window, and whether the window can be reconciled."""
+    key_column, has_money = TABLES[table]
+    money = ", ct.amount, ct.currency" if has_money else ""
+    # Identifiers come from the TABLES constant; values are parameters.
+    query = (
+        f"SELECT ct.__$start_lsn, ct.__$seqval, ct.__$operation, ct.{key_column}{money} "  # noqa: S608
+        f"FROM cdc.dbo_{table}_CT AS ct "
+        "JOIN cdc.lsn_time_mapping AS m ON m.start_lsn = ct.__$start_lsn "
+        "WHERE ct.__$operation IN (1, 2, 4) AND m.tran_end_time >= %s AND m.tran_end_time < %s"
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT sys.fn_cdc_map_lsn_to_time(start_lsn), "
+            "(SELECT MAX(tran_end_time) FROM cdc.lsn_time_mapping) "
+            "FROM cdc.change_tables WHERE capture_instance = %s",
+            (f"dbo_{table}",),
+        )
+        row = cursor.fetchone()
+        # SQL Server runs in UTC, so its commit times are naive UTC.
+        first, last = (t.replace(tzinfo=UTC) if t else None for t in row or (None, None))
+        cursor.execute(query, (start.replace(tzinfo=None), end.replace(tzinfo=None)))
+        changes = [
+            Change(
+                commit_lsn=bytes(r[0]).hex(),
+                change_lsn=bytes(r[1]).hex(),
+                op=_OPERATIONS[r[2]],
+                key=r[3],
+                amount=r[4] if has_money else None,
+                currency=r[5] if has_money else None,
+            )
+            for r in cursor.fetchall()
+        ]
+    return changes, source_covers(start, end, first=first, last=last, now=datetime.now(UTC))
+
+
+def read_topic(
+    consumer: Any, lookup: Any, table: str, start: datetime, end: datetime
+) -> list[Change]:
+    """Changes in the topic whose source commit time falls in the window."""
+    topic = TOPIC_PREFIX + table
+    partitions = consumer.list_topics(topic, timeout=30).topics[topic].partitions
+    if not partitions:
+        raise RuntimeError(f"Topic {topic} does not exist")
+    # A record is produced after its commit; the margin absorbs small clock differences.
+    since_ms = int((start - timedelta(hours=1)).timestamp() * 1000)
+    positions = consumer.offsets_for_times(
+        [TopicPartition(topic, p, since_ms) for p in partitions], timeout=30
+    )
+    ends: dict[int, int] = {}
+    assignment = []
+    for position in positions:
+        high = consumer.get_watermark_offsets(TopicPartition(topic, position.partition))[1]
+        if 0 <= position.offset < high:
+            ends[position.partition] = high
+            assignment.append(position)
+    consumer.assign(assignment)
+
+    start_ms, end_ms = start.timestamp() * 1000, end.timestamp() * 1000
+    changes: list[Change] = []
+    while ends:
+        message = consumer.poll(30)
+        if message is None:
+            raise RuntimeError(f"Timed out reading {topic}; the result would be incomplete")
+        if message.error():
+            raise RuntimeError(f"Kafka error on {topic}: {message.error()}")
+        partition = message.partition()
+        if partition not in ends:
+            continue
+        if message.value() is not None:  # tombstones carry no change
+            event = decode_avro(message.value(), lookup)
+            if start_ms <= event["source"]["ts_ms"] < end_ms:
+                change = change_from_event(table, event)
+                if change is not None:
+                    changes.append(change)
+        if message.offset() >= ends[partition] - 1:
+            del ends[partition]
+            consumer.pause([TopicPartition(topic, partition)])
+    return changes
+
+
+def store(
+    connection: Any, table: str, day: date, end: datetime, outcome: str, result: Result
+) -> None:
+    connection.execute(
+        "INSERT INTO reconciliation.layer1_source_to_cdc (table_name, check_date, window_end, "
+        "source_count, cdc_count, diff_count, diff_pct, missing_count, unexpected_count, "
+        "mismatched_count, duplicate_count, source_hash, cdc_hash, source_totals, cdc_totals, "
+        "status) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            table,
+            day,
+            end,
+            result.source_count,
+            result.cdc_count,
+            result.diff_count,
+            result.diff_pct,
+            result.missing_count,
+            result.unexpected_count,
+            result.mismatched_count,
+            result.duplicate_count,
+            result.source_hash,
+            result.cdc_hash,
+            json.dumps(result.source_totals),
+            json.dumps(result.cdc_totals),
+            outcome,
+        ),
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", type=date.fromisoformat, required=True, help="UTC business date")
+    parser.add_argument(
+        "--until",
+        type=datetime.fromisoformat,
+        help="stop at this UTC instant, for a date that is still open",
+    )
+    args = parser.parse_args()
+    start, end = window(args.date, args.until)
+
+    load_env_file(Path(".env"))
+    configure_logging()
+    env = os.environ
+    lookup = registry_lookup(env.get("SCHEMA_REGISTRY_URL", "http://localhost:8081"))
+    consumer = Consumer(
+        {
+            "bootstrap.servers": env.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+            "group.id": "reconciliation-consumer",
+            "enable.auto.commit": False,
+        }
+    )
+    source = pymssql.connect(
+        server=env.get("SQL_HOST", "localhost"),
+        port=env.get("SQL_PORT", "1433"),
+        database=env.get("SQL_DATABASE", "BankingDB"),
+        user=env.get("RECON_DB_USER", "reconciler"),
+        password=required("RECON_DB_PASSWORD"),
+    )
+    warehouse = psycopg.connect(
+        host=env.get("POSTGRES_HOST", "localhost"),
+        port=env.get("POSTGRES_PORT", "5432"),
+        dbname=required("POSTGRES_DB"),
+        user="recon_writer",  # insert-only (sql/warehouse/030)
+        password=required("RECON_WRITER_PASSWORD"),
+    )
+
+    failed = False
+    try:
+        with warehouse:  # one transaction: a run is recorded for all tables or none
+            for table in TABLES:
+                expected, complete = read_source(source, table, start, end)
+                result = compare(expected, read_topic(consumer, lookup, table, start, end))
+                outcome = status(result, source_complete=complete)
+                store(warehouse, table, args.date, end, outcome, result)
+                failed = failed or outcome != "PASS"
+                LOG.log(
+                    logging.INFO if outcome == "PASS" else logging.ERROR,
+                    "layer1 %s %s: source=%d cdc=%d missing=%d unexpected=%d mismatched=%d "
+                    "duplicates=%d",
+                    table,
+                    outcome,
+                    result.source_count,
+                    result.cdc_count,
+                    result.missing_count,
+                    result.unexpected_count,
+                    result.mismatched_count,
+                    result.duplicate_count,
+                )
+    finally:
+        consumer.close()
+        source.close()
+    raise SystemExit(1 if failed else 0)
