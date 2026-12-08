@@ -181,8 +181,8 @@ def main() -> None:
         host=env.get("POSTGRES_HOST", "localhost"),
         port=env.get("POSTGRES_PORT", "5432"),
         dbname=required("POSTGRES_DB"),
-        user=required("POSTGRES_USER"),
-        password=required("POSTGRES_PASSWORD"),
+        user="recon_writer",  # insert-only (sql/warehouse/030)
+        password=required("RECON_WRITER_PASSWORD"),
     )
 
     failed = False

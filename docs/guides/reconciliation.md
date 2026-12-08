@@ -5,13 +5,13 @@ Checks that every change committed in SQL Server reached the CDC topics
 
 ## Setup (once)
 
-Add `RECON_DB_PASSWORD` to `.env` (see `.env.example`), then:
+Add `RECON_DB_PASSWORD` and `RECON_WRITER_PASSWORD` to `.env` (see `.env.example`), then:
 
 ```bash
 make setup           # installs the new dependencies and command
-make up              # recreates SQL Server with the new variable; data is kept
+make up              # recreates the databases with the new variables; data is kept
 make db-init         # creates the read-only `reconciler` login
-make warehouse-init  # creates reconciliation.layer1_source_to_cdc
+make warehouse-init  # creates the audit table and the insert-only `recon_writer` login
 ```
 
 After a restart `BankingDB` can still be recovering when the container reports healthy. If

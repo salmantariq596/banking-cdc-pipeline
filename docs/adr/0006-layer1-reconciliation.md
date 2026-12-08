@@ -21,7 +21,8 @@ can also hide one lost change plus one redelivered one.
 5. The result is `INCOMPLETE` unless the change table starts before the window, CDC capture has
    passed its end, and the window is within the 7-day topic retention.
 6. The job reads the source as `reconciler`, which sees log positions, keys and amounts only.
-7. Plain `psycopg` and `confluent-kafka` replace the SQLAlchemy and kafka-python named in Task 6.
+7. Results are written as `recon_writer`, which can only insert into the audit table.
+8. Plain `psycopg` and `confluent-kafka` replace the SQLAlchemy and kafka-python named in Task 6.
 
 ## Consequences
 - The job holds one day of change identities in memory. Revisit for large volumes.
