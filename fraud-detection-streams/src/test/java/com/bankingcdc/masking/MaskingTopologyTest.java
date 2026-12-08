@@ -148,6 +148,10 @@ class MaskingTopologyTest {
         assertEquals("****5678", Masks.lastFour("12345678"));
         assertEquals("***", Masks.email("not-an-email"));
         assertEquals("***", Masks.email("@x.com"));
+        // Text the database accepts must not survive in the kept suffix.
+        assertEquals("***", Masks.email("jane@example.com (Jane Doe)"));
+        assertEquals("***", Masks.email("jane@example.JaneDoeSmith"));
+        assertEquals("****", Masks.lastFour("ask for Jane Doe"));
     }
 
     @Test

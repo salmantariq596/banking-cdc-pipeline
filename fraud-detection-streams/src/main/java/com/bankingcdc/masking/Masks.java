@@ -3,6 +3,7 @@ package com.bankingcdc.masking;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.HexFormat;
+import java.util.regex.Pattern;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -14,6 +15,10 @@ final class Masks {
 
     private static final int MIN_KEY_BYTES = 32;
     private static final String ALGORITHM = "HmacSHA256";
+    /** Captures the only parts of an address that may be shown. */
+    private static final Pattern EMAIL =
+            Pattern.compile("([^@\\s])[^@\\s]*@([^@\\s])[^@\\s]*(\\.[A-Za-z]{2,6})");
+    private static final Pattern ENDS_IN_DIGITS = Pattern.compile("[0-9]{4}$");
 
     private final SecretKeySpec key;
 
@@ -38,18 +43,21 @@ final class Masks {
         }
     }
 
-    /** {@code ****1234}. A value under eight characters shows nothing: four would be most of it. */
+    /** {@code ****1234}. Shows nothing for a short value or one that does not end in four digits. */
     static String lastFour(String value) {
-        return value.length() >= 8 ? "****" + value.substring(value.length() - 4) : "****";
+        return value.length() >= 8 && ENDS_IN_DIGITS.matcher(value).find()
+                ? "****" + value.substring(value.length() - 4)
+                : "****";
     }
 
-    /** {@code jane@example.com} becomes {@code j***@e***.com}. */
+    /**
+     * {@code jane@example.com} becomes {@code j***@e***.com}. Anything that is not a plain address
+     * is hidden whole, because the source only checks the loose shape.
+     */
     static String email(String value) {
-        int at = value.indexOf('@');
-        int dot = value.lastIndexOf('.');
-        if (at < 1 || dot < at + 2) {
-            return "***";
-        }
-        return value.charAt(0) + "***@" + value.charAt(at + 1) + "***" + value.substring(dot);
+        var match = EMAIL.matcher(value);
+        return match.matches()
+                ? match.group(1) + "***@" + match.group(2) + "***" + match.group(3)
+                : "***";
     }
 }
