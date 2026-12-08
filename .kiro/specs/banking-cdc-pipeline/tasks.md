@@ -104,6 +104,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Add unit tests: verify masked formats, verify hash determinism
   - **Verification**: Publish test customer event, verify masked event appears in banking.dbo.customers.masked, hashing same input twice produces identical hash, masked email preserves format (contains @)
   - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5, 15.6_
+  - **Status (2026-12-09): masking implemented and verified; Kafka ACLs not done.** `make masking`, guide `docs/guides/pii-masking.md`; keyed HMAC and topic names per ADR-0008. **Verified:** 6 unit tests; a new test customer appeared masked; all 10,325 customer and 35,968 account events copied, no checked PII value unmasked.
 
 ### Phase 4: Batch Processing - Silver Layer
 
