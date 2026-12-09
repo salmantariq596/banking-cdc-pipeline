@@ -165,6 +165,7 @@ class DataQualityTest(unittest.TestCase):
         self.assertEqual(metrics["ACCOUNTS"]["rejected"], 0)
         written = json.loads(Path(f"{root}/dq/event_date={DAY}/dq.json").read_text("utf-8"))
         self.assertEqual(written["tables"]["TRANSACTIONS"]["rejected"], len(bad))
+        self.assertTrue(written["run_id"])
         self.assertEqual(written["failed_tables"], ["TRANSACTIONS"])  # 9 of 12 rejected
 
     def test_threshold(self) -> None:

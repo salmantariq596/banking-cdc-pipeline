@@ -27,10 +27,17 @@ cannot upsert. Requirement 18.5 says an event older than the stored version must
    nothing else (`DW_LOADER_PASSWORD`, `sql/warehouse/040_staging.sql`).
 6. **Names:** `src/banking_cdc/warehouse/load_staging.py`, not `silver_to_warehouse.py`, because
    the source is Clean.
-7. **One load at a time:** the job holds a PostgreSQL advisory lock from the first scratch write to
+7. **The verdict is tied to the data:** `dq.json` carries a `run_id`. The job reads it before and
+   after reading Clean and stops without merging if it changed; `make quality` removes the file
+   before it rewrites anything.
+8. **One load at a time:** the job holds a PostgreSQL advisory lock from the first scratch write to
    the merge, and a second job stops at once.
 
 ## Consequences
+- The local stack connects to PostgreSQL without TLS, like every other service in it (one Docker
+  network, ports bound to localhost). A deployment must require `sslmode=verify-full`.
+- If the database drops the lock connection while Spark is still writing, a second job could
+  start and share the scratch tables. The first job cannot merge; rerun the second one.
 - Staging has no history. The customer history (SCD2, Task 13) built from it sees one version per
   load, so several changes within one day collapse into the last one. If row-level history is
   required, Task 13 must read the event history from Clean or Task 11 needs an append-only history
@@ -39,5 +46,7 @@ cannot upsert. Requirement 18.5 says an event older than the stored version must
   rejected), staging keeps the older state of that key until another event arrives. The job does
   not detect this: check `rejected` in `dq.json` and the Quarantine.
 - Reprocessing a day with changed cleansing rules or a new masking key does not rewrite staged rows,
-  because the event versions are equal. Truncate staging and reload in that case.
+  because the event versions are equal. To rebuild: check that every retained Clean day has a
+  passing `dq.json`, truncate `staging.stg_*`, then run `make stage` for each of those days.
+  Rows whose events are only in Clean days that were deleted cannot be restored.
 - Money stays `NUMERIC(19,4)`; masked columns are text.

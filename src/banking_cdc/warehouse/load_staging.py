@@ -37,14 +37,17 @@ BATCH_SIZE = 10000
 PARTITIONS = 6
 
 
-def check_quality_gate(metrics_dir: str, day: dt.date) -> None:
-    """Refuse a day whose quality metrics are missing or show failed tables."""
+def check_quality_gate(metrics_dir: str, day: dt.date) -> str | None:
+    """Refuse a day without a passing verdict; returns the id of the quality run that passed it."""
     path = Path(metrics_dir) / f"event_date={day}" / "dq.json"
     if not path.is_file():
         raise ValueError(f"no quality metrics for {day}: run `make quality DATE={day}` first")
-    failed = json.loads(path.read_text(encoding="utf-8"))["failed_tables"]
+    report = json.loads(path.read_text(encoding="utf-8"))
+    failed = report["failed_tables"]
     if failed:
         raise ValueError(f"quality gate failed for {day}: {', '.join(failed)}; not loading")
+    run_id: str | None = report.get("run_id")
+    return run_id
 
 
 def latest_per_key(table: str, events: DataFrame) -> DataFrame:
@@ -149,12 +152,15 @@ def main() -> None:
     parser.add_argument("--metrics", default="/data/dq")
     args = parser.parse_args()
     configure_logging()
-    check_quality_gate(args.metrics, args.date)
+    verdict = check_quality_gate(args.metrics, args.date)
     jdbc = jdbc_settings()
     spark = spark_session()
     try:
         with locked_connection(spark, jdbc) as connection:
             loaded = load(spark, args.clean, args.date, jdbc)
+            # quality removes dq.json before it rewrites Clean and adds a new id afterwards
+            if check_quality_gate(args.metrics, args.date) != verdict:
+                raise RuntimeError("quality was rerun while loading; run `make stage` again")
             changed = merge(connection)
     finally:
         spark.stop()

@@ -19,6 +19,7 @@ import argparse
 import datetime as dt
 import json
 import logging
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -223,6 +224,7 @@ def process(
     target = Path(metrics_dir) / partition
     target.mkdir(parents=True, exist_ok=True)
     report = {
+        "run_id": uuid.uuid4().hex,  # lets a reader notice that the day was rewritten
         "max_rejected_pct": max_rejected_pct,
         "failed_tables": over_threshold(metrics, max_rejected_pct),
         "tables": metrics,

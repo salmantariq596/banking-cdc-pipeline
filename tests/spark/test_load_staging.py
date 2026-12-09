@@ -91,6 +91,11 @@ class QualityGateTest(unittest.TestCase):
             self.metrics(directory, {"failed_tables": [], "tables": {}})
             check_quality_gate(directory, DAY)
 
+    def test_verdict_identifies_the_quality_run(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            self.metrics(directory, {"run_id": "abc", "failed_tables": []})
+            self.assertEqual(check_quality_gate(directory, DAY), "abc")
+
     def test_failed_day_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             self.metrics(directory, {"failed_tables": ["ACCOUNTS"], "tables": {}})
