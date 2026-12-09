@@ -139,6 +139,7 @@ make connector-deploy  # create/update the Debezium connector, wait until RUNNIN
 make connector-status
 make bronze            # CDC topics to data/bronze (ARGS=--once drains and exits)
 make silver DATE=YYYY-MM-DD  # Bronze to typed Silver for one day
+make quality DATE=YYYY-MM-DD  # Silver to Clean + Quarantine for one day
 make test-spark        # Spark job tests inside the Spark image
 make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
 make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table

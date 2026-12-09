@@ -93,7 +93,7 @@ jobs:
       - name: Validate docker compose (placeholder env)
         run: |
           cp .env.example .env
-          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring --profile bronze --profile fraud --profile masking --profile silver config --quiet
+          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring --profile bronze --profile fraud --profile masking --profile silver --profile quality config --quiet
       - name: Lint Dockerfile
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:

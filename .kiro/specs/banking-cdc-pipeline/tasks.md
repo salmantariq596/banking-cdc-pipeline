@@ -128,6 +128,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Calculate acceptance rate: `clean_count / total_count * 100`
   - **Verification**: Process Silver data with intentionally injected bad records (10% failure rate), verify > 90% acceptance rate, quarantine Parquet contains failed records with error reasons, cleansed data has standardized formats
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 17.1, 17.2, 17.3, 17.4, 17.5, 17.7_
+  - **Status (2026-12-09): implemented and verified; Great Expectations replaced by a custom validator, deduplication keeps every distinct change (ADR-0009, `docs/guides/data-quality.md`).** **Verified:** 3 Spark tests and 4 rule-vs-DDL unit tests; real data (2026-12-03 and 2026-12-07, about 449,000 events) 100% accepted, 8 redelivered duplicates removed, each with an identical payload; 1,133 injected bad transactions (10.15%) all quarantined with their rule names and no good row rejected (acceptance 89.84%; the job exited with an error as designed). **Not done:** email and date-of-birth format rules (those columns are masked at Bronze); Great Expectations. Task left unticked until PR review and the Task 9 throughput gap are settled.
 
 - [ ] 11. Spark Load to Warehouse Staging
   - Create PySpark job: `silver_to_warehouse.py` with JDBC PostgreSQL connection
