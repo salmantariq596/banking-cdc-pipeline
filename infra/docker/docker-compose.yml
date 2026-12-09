@@ -170,11 +170,14 @@ services:
   postgres:
     image: postgres:17.12
     container_name: banking-postgres
+    # An init process reaps orphans (a timed-out pg_isready), which PostgreSQL as PID 1 takes for a crash.
+    init: true
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
       RECON_WRITER_PASSWORD: ${RECON_WRITER_PASSWORD:?Set RECON_WRITER_PASSWORD in .env}
+      DW_LOADER_PASSWORD: ${DW_LOADER_PASSWORD:?Set DW_LOADER_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -239,6 +242,29 @@ services:
     profiles: [quality]
     entrypoint:
       [spark-submit, --master, "local[2]", --driver-memory, 1g, /app/src/banking_cdc/quality/data_quality.py]
+    volumes:
+      - ../../src:/app/src:ro
+      - ../../data:/data
+    mem_limit: 2g
+    logging: *default-logging
+    networks: [banking]
+
+  # Clean to warehouse staging (Task 11), started with `make stage DATE=...`.
+  staging:
+    build:
+      context: ./spark
+    image: banking-cdc/spark:4.1.4
+    container_name: banking-staging
+    profiles: [staging]
+    entrypoint:
+      [spark-submit, --master, "local[2]", --driver-memory, 1g, /app/src/banking_cdc/warehouse/load_staging.py]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      DW_LOADER_PASSWORD: ${DW_LOADER_PASSWORD:?Set DW_LOADER_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
       - ../../src:/app/src:ro
       - ../../data:/data

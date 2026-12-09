@@ -185,6 +185,17 @@ class DataQualityTest(unittest.TestCase):
                 DAY + dt.timedelta(days=1),
             )  # fmt: skip
 
+    def test_failed_rewrite_removes_the_old_verdict(self) -> None:
+        root = tempfile.mkdtemp()
+        self.write_silver(root, {})
+        verdict = Path(f"{root}/m/event_date={DAY}/dq.json")
+        verdict.parent.mkdir(parents=True)
+        verdict.write_text('{"failed_tables": []}', encoding="utf-8")
+        Path(f"{root}/c").write_text("a file, so writing Clean fails", encoding="utf-8")
+        with self.assertRaises(Exception):  # noqa: B017 - Spark's write error type
+            process(self.spark, f"{root}/silver", f"{root}/c", f"{root}/q", f"{root}/m", DAY)
+        self.assertFalse(verdict.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

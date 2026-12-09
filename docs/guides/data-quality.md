@@ -38,6 +38,7 @@ Defined in `src/banking_cdc/quality/spec.py` and `data_quality.py`; they follow 
 - The job exits with an error when a table rejects more than 5% of its rows (`--max-rejected-pct`),
   after writing everything, so a scheduler can stop the downstream load. Consumers of `data/clean`
   must check `failed_tables` in `dq.json`: the Clean files of a failed day exist.
+- `dq.json` is removed before the first write and written last, so `make stage` refuses a half-written day.
 - If the job dies while writing, some tables hold new output and others the previous run's: rerun.
 - Text is trimmed except identifiers and keys (`customer_number`, the `*_reference` columns).
 - Process Silver days in date order: a transaction whose account is only in a later, unprocessed

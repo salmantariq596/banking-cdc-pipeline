@@ -209,6 +209,8 @@ def process(
             "rejected_by_rule": dict(sorted(by_rule.items())),
         }
         checked[table] = flagged
+    # A rerun that dies while writing must not leave the old verdict next to half-new data.
+    (Path(metrics_dir) / partition / "dq.json").unlink(missing_ok=True)
     for (
         table,
         flagged,

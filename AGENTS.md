@@ -55,7 +55,7 @@ fraud-detection-streams/  Kafka Streams fraud rules and PII masking (Java, built
 connectors/               Kafka Connect / Debezium connector configs (JSON)
 sql/source/               SQL Server DDL, CDC enablement, stored procedures (ordered, idempotent)
 sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
-src/banking_cdc/          Python package: config, data generator, simulator, later spark/reconciliation
+src/banking_cdc/          Python package: config, generator, simulator, Spark jobs (bronze, silver, quality, warehouse), reconciliation
 tests/unit/               fast tests, no containers
 tests/integration/        need the docker stack (marked `integration`)
 tests/spark/              Spark job tests, run in the Spark image (`make test-spark`)
@@ -140,6 +140,7 @@ make connector-status
 make bronze            # CDC topics to data/bronze (ARGS=--once drains and exits)
 make silver DATE=YYYY-MM-DD  # Bronze to typed Silver for one day
 make quality DATE=YYYY-MM-DD  # Silver to Clean + Quarantine for one day
+make stage DATE=YYYY-MM-DD    # Clean to warehouse staging (PostgreSQL) for one day
 make test-spark        # Spark job tests inside the Spark image
 make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
 make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table
