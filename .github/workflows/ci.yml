@@ -93,7 +93,7 @@ jobs:
       - name: Validate docker compose (placeholder env)
         run: |
           cp .env.example .env
-          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring --profile bronze --profile fraud --profile masking config --quiet
+          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring --profile bronze --profile fraud --profile masking --profile silver config --quiet
       - name: Lint Dockerfile
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
@@ -108,6 +108,11 @@ jobs:
 
       - name: Build Spark image (verifies the connector jar checksums)
         run: docker build --progress=plain -t banking-cdc/spark:ci infra/docker/spark
+
+      - name: Spark job tests (inside the Spark image)
+        run: |
+          docker run --rm -v "$PWD/src:/app/src:ro" -v "$PWD/tests/spark:/app/tests:ro" \
+            --entrypoint python3 banking-cdc/spark:ci -m unittest discover -s /app/tests
 
       - name: Build Kafka Connect image (verifies the Debezium checksum)
         # Plain progress keeps the full build log, so a failure shows the actual error.
