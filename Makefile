@@ -19,7 +19,7 @@ WORKERS ?= 8
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
         connector-deploy connector-status bronze warehouse-init reconcile-l1 \
-        fraud fraud-alerts masking silver test-spark
+        fraud fraud-alerts masking silver quality test-spark
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -112,6 +112,10 @@ bronze: env-check ## Land CDC topics in data/bronze (Ctrl-C stops; ARGS=--once d
 silver: env-check ## Bronze to Silver for one day: make silver DATE=YYYY-MM-DD
 	test -n "$(DATE)" || { echo "Usage: make silver DATE=YYYY-MM-DD"; exit 1; }
 	$(COMPOSE) --profile silver run --rm --build silver --date $(DATE)
+
+quality: env-check ## Silver to Clean/Quarantine for one day: make quality DATE=YYYY-MM-DD
+	test -n "$(DATE)" || { echo "Usage: make quality DATE=YYYY-MM-DD"; exit 1; }
+	$(COMPOSE) --profile quality run --rm --build quality --date $(DATE)
 
 test-spark: env-check ## Spark job tests, run inside the Spark image
 	$(COMPOSE) --profile silver run --rm --build -v "$(CURDIR)/tests/spark:/app/tests:ro" --entrypoint python3 silver -m unittest discover -s /app/tests

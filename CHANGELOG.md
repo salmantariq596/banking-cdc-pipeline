@@ -10,6 +10,8 @@ versioning: [SemVer](https://semver.org/).
 - Project core instructions for AI assistants (`AGENTS.md`, `CLAUDE.md`, `.kiro/steering/`,
   `.github/copilot-instructions.md`).
 - Design review of the Kiro spec and ADRs 0001-0004.
+- Data quality job (Task 10): deduplicated, validated `data/clean` and `data/quarantine`, metrics,
+  `make quality`, ADR-0009.
 - Silver processor (Task 9): typed change events per table and day, `make silver`, `make test-spark`.
 - PII-masked customer and account topics (Task 8, without Kafka ACLs), `make masking`, ADR-0008.
 - Real-time fraud detection (Task 7): Kafka Streams velocity and anomaly rules, `make fraud`,
