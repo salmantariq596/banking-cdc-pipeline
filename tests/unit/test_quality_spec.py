@@ -45,3 +45,8 @@ def test_foreign_keys_exist_in_the_ddl() -> None:
 def test_currency_list_holds_the_codes_in_use() -> None:
     assert set(CURRENCY_WEIGHTS) <= ISO_4217
     assert all(re.fullmatch("[A-Z]{3}", code) for code in ISO_4217)
+
+
+def test_recent_codes_are_accepted() -> None:
+    # XCG replaced ANG in 2025; ANG stays while accounts in it may still exist.
+    assert {"XCG", "ANG", "ZWG", "SLE"} <= ISO_4217
