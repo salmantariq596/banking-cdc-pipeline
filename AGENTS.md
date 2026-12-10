@@ -36,7 +36,7 @@ playbook and this file disagree, this file wins for this repository.
 | Warehouse | PostgreSQL | `postgres:17.12` |
 | Batch | PySpark (Structured Streaming and batch) | `pyspark==4.1.4` on `python:3.12.14-slim-bookworm` |
 | Stream | Kafka Streams (Java 21), `fraud-detection-streams/` | Kafka `4.4.0`, Confluent serde `8.4.1`, `maven:3.9.16`, `eclipse-temurin:21.0.13.1_2-jre-noble` |
-| Modelling | dbt Core + dbt-postgres | later task |
+| Modelling | dbt Core + dbt-postgres, `dbt_project/` | `dbt-core==1.12.8`, `dbt-postgres==1.11.0` (`infra/docker/dbt`) |
 | Orchestration | Airflow 2.10+/3.x, LocalExecutor | later task |
 | Monitoring | Prometheus + kafka-exporter (+ Grafana later) | `prom/prometheus:v3.16.0`, `danielqsj/kafka-exporter:v1.11.0` |
 | Python | 3.11-3.12 for the package (Spark/Airflow compatibility) | `pyproject.toml` |
@@ -54,6 +54,7 @@ infra/monitoring/         Prometheus config (Grafana dashboards later)
 fraud-detection-streams/  Kafka Streams fraud rules and PII masking (Java, built in Docker)
 connectors/               Kafka Connect / Debezium connector configs (JSON)
 sql/source/               SQL Server DDL, CDC enablement, stored procedures (ordered, idempotent)
+dbt_project/              dbt models and tests over the warehouse (staging views so far)
 sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
 src/banking_cdc/          Python package: config, generator, simulator, Spark jobs (bronze, silver, quality, warehouse), reconciliation
 tests/unit/               fast tests, no containers
@@ -142,6 +143,7 @@ make silver DATE=YYYY-MM-DD  # Bronze to typed Silver for one day
 make quality DATE=YYYY-MM-DD  # Silver to Clean + Quarantine for one day
 make stage DATE=YYYY-MM-DD    # Clean to warehouse staging (PostgreSQL) for one day
 make test-spark        # Spark job tests inside the Spark image
+make dbt               # build and test the dbt models (ARGS=... for other dbt commands)
 make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
 make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table
 make fraud             # build, test and start the fraud detection app

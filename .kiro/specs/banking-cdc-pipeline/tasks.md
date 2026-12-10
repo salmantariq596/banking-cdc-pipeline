@@ -143,7 +143,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 
 ### Phase 5: Data Warehouse - Gold Layer with dbt
 
-- [ ] 12. dbt Project Setup and Staging Models
+- [x] 12. dbt Project Setup and Staging Models
   - Initialize dbt project: `dbt init banking_analytics` in `/dbt_project`
   - Configure `profiles.yml`: PostgreSQL connection with host, port, user, password, database, schema = "gold"
   - Create `sources.yml`: define Silver sources (staging.stg_customers, stg_accounts, stg_transactions)
@@ -151,6 +151,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Add generic tests: `tests: [unique, not_null]` on primary keys, `relationships` for foreign keys
   - Configure `dbt_project.yml`: materialized = "view" for staging, tags = ["staging"]
   - **Verification**: Run `dbt debug` - connection successful, run `dbt run --models staging` - 5 views created in gold schema, run `dbt test` - all tests pass (20+ tests)
+  - **Status (2026-12-10): done.** `dbt_project/`, `make dbt`, guide `docs/guides/dbt.md`, ADR-0011. **Verified** with both Clean days in staging: connection test passes, 5 views in `gold`, 34 tests pass. Plain `dbt debug` also reports a missing `git`, which only package downloads need.
   - _Requirements: 6.1, 22.1_
 
 - [ ] 13. dbt SCD Type 2 Customer Dimension

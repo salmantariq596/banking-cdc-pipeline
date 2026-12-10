@@ -1,0 +1,121 @@
+version: 2
+
+models:
+  - name: stg_customers
+    config:
+      tags: [pii]
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]
+
+  - name: stg_accounts
+    config:
+      tags: [pii]
+    columns:
+      - name: account_id
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+      - name: account_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [SAVINGS, CURRENT, CREDIT]
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [ACTIVE, FROZEN, CLOSED]
+
+  - name: stg_transactions
+    config:
+      tags: [pii]
+    columns:
+      - name: transaction_id
+        data_tests: [unique, not_null]
+      - name: account_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_accounts')
+                field: account_id
+      - name: transfer_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_transfers')
+                field: transfer_id
+      - name: reversal_of_transaction_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_transactions')
+                field: transaction_id
+      - name: transaction_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [DEPOSIT, WITHDRAWAL, TRANSFER_DR, TRANSFER_CR, REVERSAL]
+      - name: channel
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [ATM, ONLINE, BRANCH, MOBILE, POS, SYSTEM]
+
+  - name: stg_transfers
+    config:
+      tags: [pii]
+    columns:
+      - name: transfer_id
+        data_tests: [unique, not_null]
+      - name: source_account_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_accounts')
+                field: account_id
+      - name: target_account_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_accounts')
+                field: account_id
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [PENDING, COMPLETED, FAILED, REVERSED]
+
+  - name: stg_reversals
+    config:
+      tags: [pii]
+    columns:
+      - name: reversal_id
+        data_tests: [unique, not_null]
+      - name: original_transaction_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_transactions')
+                field: transaction_id
+      - name: reversal_transaction_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_transactions')
+                field: transaction_id

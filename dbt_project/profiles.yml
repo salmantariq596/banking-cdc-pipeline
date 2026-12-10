@@ -1,0 +1,13 @@
+# No secrets here: everything comes from the environment (see the `dbt` service in docker-compose.yml).
+banking_analytics:
+  target: warehouse
+  outputs:
+    warehouse:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'localhost') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5432') | as_number }}"
+      user: dw_transformer
+      password: "{{ env_var('DW_TRANSFORMER_PASSWORD') }}"
+      dbname: "{{ env_var('POSTGRES_DB') }}"
+      schema: gold
+      threads: 2
