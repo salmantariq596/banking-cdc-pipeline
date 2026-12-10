@@ -28,6 +28,11 @@ updates:
     schedule:
       interval: weekly
 
+  - package-ecosystem: docker
+    directory: /infra/docker/dbt
+    schedule:
+      interval: weekly
+
   - package-ecosystem: maven
     directory: /fraud-detection-streams
     schedule:

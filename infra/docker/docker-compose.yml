@@ -178,6 +178,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
       RECON_WRITER_PASSWORD: ${RECON_WRITER_PASSWORD:?Set RECON_WRITER_PASSWORD in .env}
       DW_LOADER_PASSWORD: ${DW_LOADER_PASSWORD:?Set DW_LOADER_PASSWORD in .env}
+      DW_TRANSFORMER_PASSWORD: ${DW_TRANSFORMER_PASSWORD:?Set DW_TRANSFORMER_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -269,6 +270,27 @@ services:
       - ../../src:/app/src:ro
       - ../../data:/data
     mem_limit: 2g
+    logging: *default-logging
+    networks: [banking]
+
+  # dbt models over the warehouse (Task 12), run with `make dbt`.
+  dbt:
+    build:
+      context: ./dbt
+    image: banking-cdc/dbt:1.12.8
+    container_name: banking-dbt
+    profiles: [dbt]
+    command: [build]
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      DW_TRANSFORMER_PASSWORD: ${DW_TRANSFORMER_PASSWORD:?Set DW_TRANSFORMER_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../../dbt_project:/dbt:ro
+    mem_limit: 512m
     logging: *default-logging
     networks: [banking]
 

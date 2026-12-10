@@ -18,7 +18,7 @@ WORKERS ?= 8
 
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
-        connector-deploy connector-status bronze stage warehouse-init reconcile-l1 \
+        connector-deploy connector-status bronze stage dbt warehouse-init reconcile-l1 \
         fraud fraud-alerts masking silver quality test-spark
 
 help: ## List available commands
@@ -120,6 +120,9 @@ quality: env-check ## Silver to Clean/Quarantine for one day: make quality DATE=
 stage: env-check ## Clean to warehouse staging for one day: make stage DATE=YYYY-MM-DD
 	test -n "$(DATE)" || { echo "Usage: make stage DATE=YYYY-MM-DD"; exit 1; }
 	$(COMPOSE) --profile staging run --rm --build staging --date $(DATE)
+
+dbt: env-check ## Build and test the dbt models (ARGS=debug, "run --select staging", ...)
+	$(COMPOSE) --profile dbt run --rm --build dbt $(ARGS)
 
 test-spark: env-check ## Spark job tests, run inside the Spark image
 	$(COMPOSE) --profile silver run --rm --build -v "$(CURDIR)/tests/spark:/app/tests:ro" --entrypoint python3 silver -m unittest discover -s /app/tests

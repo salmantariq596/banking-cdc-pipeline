@@ -93,7 +93,7 @@ jobs:
       - name: Validate docker compose (placeholder env)
         run: |
           cp .env.example .env
-          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring --profile bronze --profile fraud --profile masking --profile silver --profile quality --profile staging config --quiet
+          docker compose --env-file .env -f infra/docker/docker-compose.yml --profile monitoring --profile bronze --profile fraud --profile masking --profile silver --profile quality --profile staging --profile dbt config --quiet
       - name: Lint Dockerfile
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
@@ -105,6 +105,22 @@ jobs:
         with:
           dockerfile: infra/docker/spark/Dockerfile
           failure-threshold: warning
+
+      - name: Lint dbt Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: infra/docker/dbt/Dockerfile
+          failure-threshold: warning
+
+      # Empty staging tables: proves the models, tests and the dw_transformer grants fit the DDL.
+      - name: dbt build against a new warehouse (placeholder env)
+        run: |
+          compose="docker compose --env-file .env -f infra/docker/docker-compose.yml --profile dbt"
+          $compose up -d postgres
+          # TCP, because the socket already answers while the init scripts are still running.
+          timeout 120 sh -c "until $compose exec -T postgres pg_isready -q -h 127.0.0.1; do sleep 2; done"
+          $compose run --rm --build dbt build
+          $compose down -v
 
       - name: Build Spark image (verifies the connector jar checksums)
         run: docker build --progress=plain -t banking-cdc/spark:ci infra/docker/spark

@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: staging
+    description: Current-state tables loaded from the Clean layer by `make stage` (Task 11).
+    tables:
+      - name: stg_customers
+      - name: stg_accounts
+      - name: stg_transactions
+      - name: stg_transfers
+      - name: stg_reversals

@@ -1,0 +1,12 @@
+name: banking_analytics
+version: "0.1.0"
+profile: banking_analytics
+require-dbt-version: ">=1.12.0,<1.13.0"
+model-paths: [models]
+flags:
+  send_anonymous_usage_stats: false
+models:
+  banking_analytics:
+    staging:
+      +materialized: view
+      +tags: [staging]

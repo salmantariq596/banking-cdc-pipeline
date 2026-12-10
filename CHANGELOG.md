@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- dbt project with five staging views and their tests (Task 12), `make dbt`, ADR-0011. Needs the new
+  `DW_TRANSFORMER_PASSWORD` in `.env`, then `make up` and `make warehouse-init`.
 - Warehouse staging load (Task 11): Clean data merged into `staging.stg_*` with a version guard,
   `make stage`, ADR-0010. Needs the new `DW_LOADER_PASSWORD` in `.env` and `make warehouse-init`.
 - Engineering playbook and master prompt for AI-assisted projects (`docs/standards/`).
