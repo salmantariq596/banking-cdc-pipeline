@@ -53,8 +53,9 @@ ranked as (
             partition by
                 customer_id,
                 source_committed_at,
-                -- a snapshot is the state since creation, not a change made at this instant
-                coalesce(cdc_op = 'r' and created_at < source_committed_at, false)
+                -- a history that opens with a snapshot: that is the state since creation, not a
+                -- change made at this instant (a later re-snapshot is not kept apart)
+                coalesce(event_number = 1 and cdc_op = 'r' and created_at < source_committed_at, false)
             order by event_number desc
         ) as rank_at_instant
     from ordered
