@@ -53,4 +53,6 @@ cannot upsert. Requirement 18.5 says an event older than the stored version must
   Clean day has a passing `dq.json`, truncate `staging.stg_*`, then run `make stage` for each of those days.
   Run no `make quality` during the rebuild either: finish any quality reruns before truncating.
   Rows whose events are only in Clean days that were deleted cannot be restored.
+  These steps do not apply a new masking key: pseudonyms are made at Bronze ingest and Silver and
+  Clean keep them. A key change is a separate migration (ADR-0004) that this does not cover.
 - Money stays `NUMERIC(19,4)`; masked columns are text.
