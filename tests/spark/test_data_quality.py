@@ -196,6 +196,19 @@ class DataQualityTest(unittest.TestCase):
         with self.assertRaises(Exception):  # noqa: B017 - Spark's write error type
             process(self.spark, f"{root}/silver", f"{root}/c", f"{root}/q", f"{root}/m", DAY)
         self.assertFalse(verdict.exists())
+        self.assertFalse(verdict.with_name("quality.lock").exists())  # released after a failure
+
+    def test_second_run_for_a_day_is_refused(self) -> None:
+        root = tempfile.mkdtemp()
+        verdict = Path(f"{root}/m/event_date={DAY}/dq.json")
+        verdict.parent.mkdir(parents=True)
+        verdict.write_text("{}", encoding="utf-8")
+        lock = verdict.with_name("quality.lock")
+        lock.touch()
+        with self.assertRaisesRegex(RuntimeError, "already running"):
+            process(self.spark, f"{root}/silver", f"{root}/c", f"{root}/q", f"{root}/m", DAY)
+        self.assertTrue(lock.exists())  # the other run keeps its lock
+        self.assertTrue(verdict.exists())  # and nothing was touched
 
 
 if __name__ == "__main__":

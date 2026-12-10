@@ -29,7 +29,8 @@ cannot upsert. Requirement 18.5 says an event older than the stored version must
    the source is Clean.
 7. **The verdict is tied to the data:** `dq.json` carries a `run_id`. The job reads it before and
    after reading Clean and stops without merging if it changed; `make quality` removes the file
-   before it rewrites anything.
+   before it rewrites anything. `make quality` also holds `quality.lock` in the day's metrics
+   folder, so two runs cannot mix their Clean files under one verdict.
 8. **One load at a time:** the job holds a PostgreSQL advisory lock from the first scratch write to
    the merge, and a second job stops at once.
 
@@ -37,7 +38,8 @@ cannot upsert. Requirement 18.5 says an event older than the stored version must
 - The local stack connects to PostgreSQL without TLS, like every other service in it (one Docker
   network, ports bound to localhost). A deployment must require `sslmode=verify-full`.
 - If the database drops the lock connection while Spark is still writing, a second job could
-  start and share the scratch tables. The first job cannot merge; rerun the second one.
+  start and share the scratch tables. The first job cannot merge, because its merge uses that
+  connection. After it stops, run `make stage` again for both days.
 - Staging has no history. The customer history (SCD2, Task 13) built from it sees one version per
   load, so several changes within one day collapse into the last one. If row-level history is
   required, Task 13 must read the event history from Clean or Task 11 needs an append-only history
@@ -46,7 +48,8 @@ cannot upsert. Requirement 18.5 says an event older than the stored version must
   rejected), staging keeps the older state of that key until another event arrives. The job does
   not detect this: check `rejected` in `dq.json` and the Quarantine.
 - Reprocessing a day with changed cleansing rules or a new masking key does not rewrite staged rows,
-  because the event versions are equal. To rebuild: check that every retained Clean day has a
-  passing `dq.json`, truncate `staging.stg_*`, then run `make stage` for each of those days.
+  because the event versions are equal. To rebuild: stop all `make stage` runs and start no other
+  until the rebuild is done (a paused load could put old rows back), check that every retained
+  Clean day has a passing `dq.json`, truncate `staging.stg_*`, then run `make stage` for each of those days.
   Rows whose events are only in Clean days that were deleted cannot be restored.
 - Money stays `NUMERIC(19,4)`; masked columns are text.
