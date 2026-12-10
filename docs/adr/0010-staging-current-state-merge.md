@@ -51,5 +51,6 @@ cannot upsert. Requirement 18.5 says an event older than the stored version must
   because the event versions are equal. To rebuild: stop all `make stage` runs and start no other
   until the rebuild is done (a paused load could put old rows back), check that every retained
   Clean day has a passing `dq.json`, truncate `staging.stg_*`, then run `make stage` for each of those days.
+  Run no `make quality` during the rebuild either: finish any quality reruns before truncating.
   Rows whose events are only in Clean days that were deleted cannot be restored.
 - Money stays `NUMERIC(19,4)`; masked columns are text.
