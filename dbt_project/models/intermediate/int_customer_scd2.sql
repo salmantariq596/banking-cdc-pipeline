@@ -15,6 +15,7 @@ with ordered as (
         source_event_serial_no,
         source_committed_at,
         created_at,
+        cdc_op,
         is_deleted,
         deleted_at,
         jsonb_build_array(full_name, email, phone_number, national_id, address, is_deleted) as state,
@@ -49,7 +50,12 @@ ranked as (
         event_number,
         first_op,
         row_number() over (
-            partition by customer_id, source_committed_at order by event_number desc
+            partition by
+                customer_id,
+                source_committed_at,
+                -- a snapshot is the state since creation, not a change made at this instant
+                coalesce(cdc_op = 'r' and created_at < source_committed_at, false)
+            order by event_number desc
         ) as rank_at_instant
     from ordered
 ),

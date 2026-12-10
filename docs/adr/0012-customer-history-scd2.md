@@ -29,6 +29,10 @@ and masking SQL for clear email addresses.
 
 ## Consequences
 - A customer event that quality quarantined is missing from the history.
+- The history load shares the limit of ADR-0010: if the lock connection is lost, a second load
+  can overwrite the scratch table and commit part of a day's events, and no test sees a missing
+  middle version. After the first job has stopped, run `make stage` again for both days, then
+  `make dbt`.
 - A history that begins with an update or delete (earlier days not loaded) starts at that event,
   and no test reports the missing part.
 - Days staged before this change must be loaded again with `make stage`. A test reports a
@@ -36,5 +40,7 @@ and masking SQL for clear email addresses.
 - `customer_key` can change when an older day is loaded late and moves the start of a version.
   Facts that store the key (Task 14) must be rebuilt with the dimension.
 - Rebuilding staging (ADR-0010) includes this table: history of Clean days that were deleted is lost.
-- The production path with clear PII (ADR-0004) is not built; the pseudonym test would stop it.
+- The pseudonym test detects clear text, it does not prevent it: it runs after the table is built,
+  and `dbt run` alone skips it. The production path with clear PII (ADR-0004) is not built and
+  needs its own control.
 - Nothing is granted on `gold.dim_customer` to `analyst` or `pii_reader` yet.
