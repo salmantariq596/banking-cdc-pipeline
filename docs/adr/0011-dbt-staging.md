@@ -22,6 +22,12 @@ foreign-key and value tests.
 ## Consequences
 - `gold` now holds views with pseudonymized PII. All five are tagged `pii`, because Bronze also
   masks references, descriptions and reasons that callers can type PII into. Nothing is granted to `analyst` or `pii_reader` on them. Masked marts and grants come later.
+- `dw_transformer` owns the views, so whoever holds its password can grant `SELECT` on them to
+  `analyst` or `pii_reader`. Withholding those grants is a convention, not a control. The marts
+  task that adds consumer access must decide who may grant it.
+- To remove the login after a revert, as the warehouse admin: `ALTER ROLE dw_transformer NOLOGIN`,
+  end its sessions, `DROP OWNED BY dw_transformer` (drops its views and revokes its grants; no
+  staging data), then `DROP ROLE dw_transformer`.
 - The foreign-key tests need every Clean day loaded; with some days missing they fail. They also
   fail when a parent row was quarantined and its children passed (ADR-0009).
 - `dbt debug` reports a missing `git`, which only package downloads need. Use

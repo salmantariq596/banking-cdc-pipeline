@@ -16,10 +16,12 @@ def test_each_model_lists_every_source_column() -> None:
     for table, expected in COLUMNS.items():
         name = f"stg_{table.lower()}"
         sql = (STAGING / f"{name}.sql").read_text(encoding="utf-8")
-        listed = re.findall(r"^    (\w+),$", sql, re.MULTILINE)
+        listed = re.findall(r"^    (?:\w\.)?(\w+),$", sql, re.MULTILINE)
+        if table == "REVERSALS":
+            assert listed.pop(len(expected)) == "currency", "amounts travel with a currency"
         assert listed == [*expected, "is_deleted", "deleted_at"], name
-        assert "source_committed_at as source_timestamp," in sql
-        assert "dw_update_ts as staged_at\n" in sql
+        assert re.search(r"source_committed_at as source_timestamp,", sql), name
+        assert re.search(r"dw_update_ts as staged_at\n", sql), name
         assert f"source('staging', '{name}')" in sql
         assert "*" not in sql
 
