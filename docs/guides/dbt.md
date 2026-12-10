@@ -16,8 +16,11 @@ a parent but accepted its children (ADR-0009), so check `data/quarantine` too. D
 
 | Path | Content |
 |---|---|
-| `dbt_project/models/staging/stg_*.sql` | one view in `gold` per staging table, soft deletes included |
+| `dbt_project/models/staging/stg_*.sql` | one view in `gold` per staging table (soft deletes included) and the customer history |
 | `dbt_project/models/staging/schema.yml` | unique, not_null, relationships and accepted_values tests |
+| `dbt_project/models/intermediate/` | customer versions (SCD2) and their unit test |
+| `dbt_project/models/marts/dim_customer.sql` | the customer dimension table ([ADR-0012](../adr/0012-customer-history-scd2.md)) |
+| `dbt_project/tests/` | one current version, ranges, pseudonyms only, agreement with staging |
 
 The views repeat the staging columns without CDC bookkeeping; `source_committed_at` is exposed as
 `source_timestamp` and `dw_update_ts` as `staged_at`.

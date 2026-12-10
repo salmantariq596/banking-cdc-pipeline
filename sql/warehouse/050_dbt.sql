@@ -16,5 +16,5 @@ ALTER ROLE dw_transformer WITH LOGIN PASSWORD :'transformer_password';
 GRANT USAGE ON SCHEMA staging TO dw_transformer;
 GRANT SELECT ON
     staging.stg_customers, staging.stg_accounts, staging.stg_transactions,
-    staging.stg_transfers, staging.stg_reversals TO dw_transformer;
+    staging.stg_transfers, staging.stg_reversals, staging.stg_customer_history TO dw_transformer;
 GRANT USAGE, CREATE ON SCHEMA gold TO dw_transformer;

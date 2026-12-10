@@ -154,7 +154,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - **Status (2026-12-10): done.** `dbt_project/`, `make dbt`, guide `docs/guides/dbt.md`, ADR-0011. **Verified** with both Clean days in staging: connection test passes, 5 views in `gold`, 34 tests pass. Plain `dbt debug` also reports a missing `git`, which only package downloads need.
   - _Requirements: 6.1, 22.1_
 
-- [ ] 13. dbt SCD Type 2 Customer Dimension
+- [x] 13. dbt SCD Type 2 Customer Dimension
   - Create intermediate model: `models/intermediate/int_customer_scd2.sql` with change detection logic
   - Implement SCD Type 2 logic: compare current dim_customer (is_current = TRUE) with stg_customers, identify changed attributes (full_name, email, address)
   - Create macro: `macros/scd2_merge.sql` with parameters (source, target, natural_key, change_columns, effective_date_col)
@@ -163,6 +163,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Implement PII masking in SQL: `CONCAT(SUBSTRING(email, 1, 1), '***@', SPLIT_PART(email, '@', 2))`
   - Add dbt tests: `unique: [customer_key]`, `not_null: [customer_id, effective_start_date]`, custom test for single current record per customer
   - **Verification**: Run `dbt run --models dim_customer`, update a customer in source, run again, verify 2 versions exist (old: is_current=false with end_date, new: is_current=true with null end_date), dbt tests pass
+  - **Status (2026-12-10): done.** History from Clean in `staging.stg_customer_history`, `gold.dim_customer` rebuilt from it (no merge macro, no SQL masking: ADR-0012). **Verified:** 10,255 events became 10,153 versions; an address changed in SQL Server went through the whole pipeline and gave 2 versions (old closed, new current); 53 dbt steps pass.
   - _Requirements: 6.2, 6.6, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 15.2, 15.3_
 
 - [ ] 14. dbt Dimension and Fact Models

@@ -27,7 +27,8 @@ Only the `dw_loader` login can write them; analysts have no access to staging.
 
 ## Limits
 
-- Staging holds the current state only; history stays in the lake (ADR-0010).
+- The `stg_<table>` tables hold the current state only. The exception is customers:
+  `stg_customer_history` keeps every change event for the SCD2 dimension (ADR-0012).
 - Load days in date order when possible; an older day never overwrites newer data.
 - Only one load runs at a time (advisory lock).
 - A quarantined event leaves its row at the previous state; look at the Quarantine of that day.

@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: dim_customer
+    description: One row per customer version; current versions have a null effective_end_date.
+    config:
+      tags: [pii]
+    columns:
+      - name: customer_key
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests: [not_null]
+      - name: effective_start_date
+        data_tests: [not_null]
+      - name: is_current
+        data_tests: [not_null]

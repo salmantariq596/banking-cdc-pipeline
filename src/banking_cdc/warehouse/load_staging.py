@@ -5,7 +5,8 @@ Run: ``spark-submit load_staging.py --date YYYY-MM-DD``.
 1. checks the day's ``dq.json``: a day whose quality gate failed is not loaded;
 2. keeps the newest event per key from ``<clean>/<TABLE>/event_date=<DATE>``;
 3. writes that to ``staging.load_*`` over JDBC (batched, partitioned);
-4. merges all five tables into ``staging.stg_*`` in one transaction (see ``staging.merge_sql``).
+4. merges all five tables into ``staging.stg_*`` in one transaction (see ``staging.merge_sql``),
+   and adds every customer event to ``staging.stg_customer_history``.
 
 Events older than the stored version are ignored, so reruns and out-of-order days are safe.
 Deletes arrive as rows with ``is_deleted = true`` (rule 9). No PII is logged: only counts.
@@ -29,7 +30,13 @@ from pyspark.sql import functions as F  # noqa: N812
 from banking_cdc.config import required
 from banking_cdc.logging_setup import configure_logging
 from banking_cdc.silver.columns import COLUMNS, PRIMARY_KEY
-from banking_cdc.warehouse.staging import columns, load_table, merge_sql
+from banking_cdc.warehouse.staging import (
+    HISTORY_LOAD_TABLE,
+    columns,
+    history_sql,
+    load_table,
+    merge_sql,
+)
 
 logger = logging.getLogger("banking_cdc.warehouse")
 
@@ -86,26 +93,33 @@ def jdbc_settings() -> dict[str, str]:
     }
 
 
+def write_scratch(rows: DataFrame, table: str, jdbc: dict[str, str]) -> None:
+    """Replace the content of one scratch table."""
+    (
+        rows.repartition(PARTITIONS)  # numPartitions alone only ever reduces them
+        .write.format("jdbc")
+        .options(**jdbc)
+        .option("dbtable", table)
+        .option("truncate", "true")  # keep the table and its grants
+        .option("batchsize", BATCH_SIZE)
+        .option("numPartitions", PARTITIONS)
+        .option("isolationLevel", "READ_COMMITTED")
+        .mode("overwrite")
+        .save()
+    )
+
+
 def load(spark: SparkSession, clean: str, day: dt.date, jdbc: dict[str, str]) -> dict[str, int]:
-    """Write the newest event per key of each table to its scratch table; returns row counts."""
+    """Fill the scratch tables: the newest event per key, and every customer event."""
     counts = {}
     for table in COLUMNS:
         events = spark.read.parquet(f"{clean}/{table}/event_date={day}")
         newest = latest_per_key(table, events).persist()
         counts[table] = newest.count()
-        (
-            newest.repartition(PARTITIONS)  # numPartitions alone only ever reduces them
-            .write.format("jdbc")
-            .options(**jdbc)
-            .option("dbtable", load_table(table))
-            .option("truncate", "true")  # keep the table and its grants
-            .option("batchsize", BATCH_SIZE)
-            .option("numPartitions", PARTITIONS)
-            .option("isolationLevel", "READ_COMMITTED")
-            .mode("overwrite")
-            .save()
-        )
+        write_scratch(newest, load_table(table), jdbc)
         newest.unpersist()
+        if table == "CUSTOMERS":
+            write_scratch(events.select(*columns(table)), HISTORY_LOAD_TABLE, jdbc)
     return counts
 
 
@@ -137,6 +151,7 @@ def merge(connection: Any) -> dict[str, int]:
         statement = connection.createStatement()
         for table in COLUMNS:
             changed[table] = statement.executeUpdate(merge_sql(table))
+        changed["CUSTOMER_HISTORY"] = statement.executeUpdate(history_sql())
         connection.commit()
     except Exception:
         with contextlib.suppress(Exception):  # a dropped connection must not hide the cause

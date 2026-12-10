@@ -9,3 +9,4 @@ sources:
       - name: stg_transactions
       - name: stg_transfers
       - name: stg_reversals
+      - name: stg_customer_history
