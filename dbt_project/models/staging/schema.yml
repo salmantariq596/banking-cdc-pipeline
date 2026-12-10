@@ -119,3 +119,10 @@ models:
               arguments:
                 to: ref('stg_transactions')
                 field: transaction_id
+
+  - name: stg_customer_history
+    config:
+      tags: [pii]
+    columns:
+      - name: customer_id
+        data_tests: [not_null]

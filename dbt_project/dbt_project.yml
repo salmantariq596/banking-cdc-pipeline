@@ -3,6 +3,7 @@ version: "0.1.0"
 profile: banking_analytics
 require-dbt-version: ">=1.12.0,<1.13.0"
 model-paths: [models]
+test-paths: [tests]
 flags:
   send_anonymous_usage_stats: false
 models:
@@ -10,3 +11,7 @@ models:
     staging:
       +materialized: view
       +tags: [staging]
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

@@ -6,7 +6,14 @@ import re
 from pathlib import Path
 
 from banking_cdc.silver.columns import COLUMNS, EPOCH_DAYS, EPOCH_MILLIS, PRIMARY_KEY
-from banking_cdc.warehouse.staging import METADATA, columns, merge_sql, stage_table
+from banking_cdc.warehouse.staging import (
+    HISTORY_TABLE,
+    METADATA,
+    columns,
+    history_sql,
+    merge_sql,
+    stage_table,
+)
 
 DDL = (Path(__file__).parents[2] / "sql" / "warehouse" / "040_staging.sql").read_text(
     encoding="utf-8"
@@ -69,3 +76,12 @@ def test_merge_ignores_older_or_equal_events() -> None:
     assert ") < (EXCLUDED.source_commit_lsn, " in sql  # strict: a replay changes nothing
     assert "account_id = EXCLUDED.account_id" not in sql  # the key is never rewritten
     assert "current_balance = EXCLUDED.current_balance" in sql
+
+
+def test_customer_history_matches_the_load_columns_and_only_adds() -> None:
+    body = re.search(rf"CREATE TABLE IF NOT EXISTS {HISTORY_TABLE} \((.*?)\n\);", DDL, re.DOTALL)
+    assert body
+    declared = re.findall(r"^    ([a-z_]+) +[A-Z]", body.group(1), re.MULTILINE)
+    assert declared == [*columns("CUSTOMERS"), "dw_insert_ts"]
+    assert history_sql().endswith("ON CONFLICT DO NOTHING")
+    assert "UPDATE" not in history_sql()

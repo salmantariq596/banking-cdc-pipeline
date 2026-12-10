@@ -33,6 +33,19 @@ def load_table(table: str) -> str:
     return f"staging.load_{table.lower()}"
 
 
+HISTORY_TABLE = "staging.stg_customer_history"
+HISTORY_LOAD_TABLE = "staging.load_customer_history"
+
+
+def history_sql() -> str:
+    """Add the day's customer events that are not in the history yet (ADR-0012)."""
+    cols = ", ".join(columns("CUSTOMERS"))
+    return (
+        f"INSERT INTO {HISTORY_TABLE} ({cols}) "  # noqa: S608
+        f"SELECT {cols} FROM {HISTORY_LOAD_TABLE} ON CONFLICT DO NOTHING"
+    )
+
+
 def _version(alias: str) -> str:
     """Event order of ADR-0005; a snapshot row has no change LSN and sorts first."""
     return (

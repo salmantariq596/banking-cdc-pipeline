@@ -1,0 +1,36 @@
+version: 2
+
+unit_tests:
+  - name: customer_versions_follow_changes
+    description: >-
+      1: created, updated without a change, renamed and deleted (rows given out of order).
+      2: changes twice at one instant. 3: changes and reverts at one instant. 4: history starts
+      with an update. 5: created_at is later than the next change.
+    model: int_customer_scd2
+    given:
+      - input: ref('stg_customer_history')
+        rows:
+          - {customer_id: 1, full_name: b, cdc_op: u, source_commit_lsn: "03", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-03 00:00:00+00", is_deleted: false}
+          - {customer_id: 1, full_name: a, cdc_op: c, source_commit_lsn: "01", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-01 00:00:00+00", is_deleted: false}
+          - {customer_id: 1, full_name: a, cdc_op: u, source_commit_lsn: "02", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-02 00:00:00+00", is_deleted: false}
+          - {customer_id: 1, full_name: b, cdc_op: d, source_commit_lsn: "04", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-04 00:00:00+00", is_deleted: true}
+          - {customer_id: 2, full_name: x, cdc_op: c, source_commit_lsn: "01", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-01 00:00:00+00", is_deleted: false}
+          - {customer_id: 2, full_name: y, cdc_op: u, source_commit_lsn: "02", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-02 00:00:00+00", is_deleted: false}
+          - {customer_id: 2, full_name: z, cdc_op: u, source_commit_lsn: "03", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-02 00:00:00+00", is_deleted: false}
+          - {customer_id: 3, full_name: m, cdc_op: c, source_commit_lsn: "01", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-01 00:00:00+00", is_deleted: false}
+          - {customer_id: 3, full_name: n, cdc_op: u, source_commit_lsn: "02", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-02 00:00:00+00", is_deleted: false}
+          - {customer_id: 3, full_name: m, cdc_op: u, source_commit_lsn: "03", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-02 00:00:00+00", is_deleted: false}
+          - {customer_id: 4, full_name: p, cdc_op: u, source_commit_lsn: "01", created_at: "2026-01-01 00:00:00+00", source_committed_at: "2026-01-03 00:00:00+00", is_deleted: false}
+          - {customer_id: 5, full_name: q, cdc_op: c, source_commit_lsn: "01", created_at: "2026-01-05 00:00:00+00", source_committed_at: "2026-01-02 00:00:00+00", is_deleted: false}
+          - {customer_id: 5, full_name: r, cdc_op: u, source_commit_lsn: "02", created_at: "2026-01-05 00:00:00+00", source_committed_at: "2026-01-03 00:00:00+00", is_deleted: false}
+    expect:
+      rows:
+        - {customer_id: 1, full_name: a, effective_start_date: "2026-01-01 00:00:00+00", effective_end_date: "2026-01-03 00:00:00+00", is_current: false, is_deleted: false}
+        - {customer_id: 1, full_name: b, effective_start_date: "2026-01-03 00:00:00+00", effective_end_date: "2026-01-04 00:00:00+00", is_current: false, is_deleted: false}
+        - {customer_id: 1, full_name: b, effective_start_date: "2026-01-04 00:00:00+00", effective_end_date: null, is_current: true, is_deleted: true}
+        - {customer_id: 2, full_name: x, effective_start_date: "2026-01-01 00:00:00+00", effective_end_date: "2026-01-02 00:00:00+00", is_current: false, is_deleted: false}
+        - {customer_id: 2, full_name: z, effective_start_date: "2026-01-02 00:00:00+00", effective_end_date: null, is_current: true, is_deleted: false}
+        - {customer_id: 3, full_name: m, effective_start_date: "2026-01-01 00:00:00+00", effective_end_date: null, is_current: true, is_deleted: false}
+        - {customer_id: 4, full_name: p, effective_start_date: "2026-01-03 00:00:00+00", effective_end_date: null, is_current: true, is_deleted: false}
+        - {customer_id: 5, full_name: q, effective_start_date: "2026-01-02 00:00:00+00", effective_end_date: "2026-01-03 00:00:00+00", is_current: false, is_deleted: false}
+        - {customer_id: 5, full_name: r, effective_start_date: "2026-01-03 00:00:00+00", effective_end_date: null, is_current: true, is_deleted: false}

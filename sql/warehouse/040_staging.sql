@@ -121,6 +121,34 @@ CREATE TABLE IF NOT EXISTS staging.stg_reversals (
     dw_update_ts              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Every customer change event, for the SCD2 dimension (ADR-0012). Rows are only ever added.
+CREATE TABLE IF NOT EXISTS staging.stg_customer_history (
+    customer_id            BIGINT NOT NULL,
+    customer_number        TEXT,
+    full_name              TEXT,
+    email                  TEXT,
+    phone_number           TEXT,
+    national_id            TEXT,
+    date_of_birth          TEXT,
+    address                TEXT,
+    created_at             TIMESTAMPTZ,
+    updated_at             TIMESTAMPTZ,
+    cdc_op                 TEXT NOT NULL,
+    source_commit_lsn      TEXT COLLATE "C" NOT NULL,
+    source_change_lsn      TEXT COLLATE "C",
+    source_event_serial_no BIGINT,
+    source_committed_at    TIMESTAMPTZ,
+    is_deleted             BOOLEAN NOT NULL,
+    deleted_at             TIMESTAMPTZ,
+    dw_insert_ts           TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- the identity of a change event; snapshot rows have no change LSN
+    UNIQUE NULLS NOT DISTINCT
+        (customer_id, source_commit_lsn, source_change_lsn, source_event_serial_no, cdc_op)
+);
+CREATE UNLOGGED TABLE IF NOT EXISTS staging.load_customer_history
+    (LIKE staging.stg_customer_history);
+ALTER TABLE staging.load_customer_history DROP COLUMN IF EXISTS dw_insert_ts;
+
 -- Scratch copies without the audit columns, which the merge fills in.
 DO $$
 DECLARE t TEXT;
@@ -144,3 +172,6 @@ GRANT SELECT, INSERT, UPDATE ON
 GRANT SELECT, INSERT, TRUNCATE ON
     staging.load_customers, staging.load_accounts, staging.load_transactions,
     staging.load_transfers, staging.load_reversals TO dw_loader;
+-- History is append-only for the loader: no UPDATE, no DELETE.
+GRANT SELECT, INSERT ON staging.stg_customer_history TO dw_loader;
+GRANT SELECT, INSERT, TRUNCATE ON staging.load_customer_history TO dw_loader;
