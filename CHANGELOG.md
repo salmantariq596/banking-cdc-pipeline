@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Warehouse staging load (Task 11): Clean data merged into `staging.stg_*` with a version guard,
+  `make stage`, ADR-0010. Needs the new `DW_LOADER_PASSWORD` in `.env` and `make warehouse-init`.
 - Engineering playbook and master prompt for AI-assisted projects (`docs/standards/`).
 - Project core instructions for AI assistants (`AGENTS.md`, `CLAUDE.md`, `.kiro/steering/`,
   `.github/copilot-instructions.md`).

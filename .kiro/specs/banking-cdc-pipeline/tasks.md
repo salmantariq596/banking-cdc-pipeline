@@ -139,6 +139,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Configure JDBC: batchsize = 10000, numPartitions = 6, isolation = "READ_COMMITTED"
   - **Verification**: Load 10,000 records to staging, verify data in PostgreSQL, run job twice (idempotency test) - record count unchanged, updated records have new dw_update_ts, benchmark load speed > 5,000 records/sec
   - _Requirements: 5.1, 5.4, 5.5, 18.1, 18.3, 18.4, 18.5_
+  - **Status (2026-12-10): implemented and verified except throughput.** `make stage`, loads Clean (not Silver) into `staging.stg_*`, current state per key, ADR-0010, guide `docs/guides/warehouse-staging.md`. **Verified:** 2026-12-07 loaded 18,232 rows; a second run changed 0 rows and kept every `dw_update_ts`; transaction counts and sums per currency equal Clean; a newer event updated its row and an older one was ignored (rolled-back SQL test). **Not met:** 5,000 records per second (18,232 rows took 140 s of Spark run time on a 4-CPU Docker host). The 424,000-row day (2026-12-03) did not finish: PostgreSQL restarted during it, probably from a health-check orphan (fixed with `init: true`); not re-run.
 
 ### Phase 5: Data Warehouse - Gold Layer with dbt
 

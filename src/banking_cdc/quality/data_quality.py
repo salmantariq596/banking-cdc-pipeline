@@ -16,9 +16,12 @@ outputs are written. Run it with ``make quality DATE=...``.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import logging
+import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -172,6 +175,24 @@ def spark_session() -> SparkSession:
     )
 
 
+@contextlib.contextmanager
+def day_lock(directory: Path) -> Iterator[None]:
+    """One quality run per day: two would mix their Clean files under one verdict."""
+    directory.mkdir(parents=True, exist_ok=True)
+    lock = directory / "quality.lock"
+    try:
+        lock.touch(exist_ok=False)
+    except FileExistsError:
+        raise RuntimeError(
+            f"{lock} exists: quality is already running for this day. "
+            "If no run is active, delete the file and run again."
+        ) from None
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
 def process(
     spark: SparkSession,
     silver: str,
@@ -182,6 +203,19 @@ def process(
     max_rejected_pct: float = 5.0,
 ) -> dict[str, dict[str, Any]]:
     """Validate one Silver day; returns the metrics that are also written to disk."""
+    with day_lock(Path(metrics_dir) / f"event_date={day}"):
+        return _process_day(spark, silver, clean, quarantine, metrics_dir, day, max_rejected_pct)
+
+
+def _process_day(
+    spark: SparkSession,
+    silver: str,
+    clean: str,
+    quarantine: str,
+    metrics_dir: str,
+    day: dt.date,
+    max_rejected_pct: float,
+) -> dict[str, dict[str, Any]]:
     partition = f"event_date={day}"
     references = {table: spark.read.parquet(f"{silver}/{table}") for table in COLUMNS}
     checked: dict[str, DataFrame] = {}
@@ -209,6 +243,8 @@ def process(
             "rejected_by_rule": dict(sorted(by_rule.items())),
         }
         checked[table] = flagged
+    # A rerun that dies while writing must not leave the old verdict next to half-new data.
+    (Path(metrics_dir) / partition / "dq.json").unlink(missing_ok=True)
     for (
         table,
         flagged,
@@ -219,8 +255,8 @@ def process(
         bad.write.mode("overwrite").parquet(f"{quarantine}/{table}/{partition}")
         flagged.unpersist()
     target = Path(metrics_dir) / partition
-    target.mkdir(parents=True, exist_ok=True)
     report = {
+        "run_id": uuid.uuid4().hex,  # lets a reader notice that the day was rewritten
         "max_rejected_pct": max_rejected_pct,
         "failed_tables": over_threshold(metrics, max_rejected_pct),
         "tables": metrics,

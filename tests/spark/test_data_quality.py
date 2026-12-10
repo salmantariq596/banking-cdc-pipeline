@@ -165,6 +165,7 @@ class DataQualityTest(unittest.TestCase):
         self.assertEqual(metrics["ACCOUNTS"]["rejected"], 0)
         written = json.loads(Path(f"{root}/dq/event_date={DAY}/dq.json").read_text("utf-8"))
         self.assertEqual(written["tables"]["TRANSACTIONS"]["rejected"], len(bad))
+        self.assertTrue(written["run_id"])
         self.assertEqual(written["failed_tables"], ["TRANSACTIONS"])  # 9 of 12 rejected
 
     def test_threshold(self) -> None:
@@ -184,6 +185,30 @@ class DataQualityTest(unittest.TestCase):
                 self.spark, f"{root}/silver", f"{root}/c", f"{root}/q", f"{root}/m",
                 DAY + dt.timedelta(days=1),
             )  # fmt: skip
+
+    def test_failed_rewrite_removes_the_old_verdict(self) -> None:
+        root = tempfile.mkdtemp()
+        self.write_silver(root, {})
+        verdict = Path(f"{root}/m/event_date={DAY}/dq.json")
+        verdict.parent.mkdir(parents=True)
+        verdict.write_text('{"failed_tables": []}', encoding="utf-8")
+        Path(f"{root}/c").write_text("a file, so writing Clean fails", encoding="utf-8")
+        with self.assertRaises(Exception):  # noqa: B017 - Spark's write error type
+            process(self.spark, f"{root}/silver", f"{root}/c", f"{root}/q", f"{root}/m", DAY)
+        self.assertFalse(verdict.exists())
+        self.assertFalse(verdict.with_name("quality.lock").exists())  # released after a failure
+
+    def test_second_run_for_a_day_is_refused(self) -> None:
+        root = tempfile.mkdtemp()
+        verdict = Path(f"{root}/m/event_date={DAY}/dq.json")
+        verdict.parent.mkdir(parents=True)
+        verdict.write_text("{}", encoding="utf-8")
+        lock = verdict.with_name("quality.lock")
+        lock.touch()
+        with self.assertRaisesRegex(RuntimeError, "already running"):
+            process(self.spark, f"{root}/silver", f"{root}/c", f"{root}/q", f"{root}/m", DAY)
+        self.assertTrue(lock.exists())  # the other run keeps its lock
+        self.assertTrue(verdict.exists())  # and nothing was touched
 
 
 if __name__ == "__main__":
