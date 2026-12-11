@@ -112,15 +112,9 @@ jobs:
           dockerfile: infra/docker/dbt/Dockerfile
           failure-threshold: warning
 
-      # Empty staging tables: proves the models, tests and the dw_transformer grants fit the DDL.
-      - name: dbt build against a new warehouse (placeholder env)
-        run: |
-          compose="docker compose --env-file .env -f infra/docker/docker-compose.yml --profile dbt"
-          $compose up -d postgres
-          # TCP, because the socket already answers while the init scripts are still running.
-          timeout 120 sh -c "until $compose exec -T postgres pg_isready -q -h 127.0.0.1; do sleep 2; done"
-          $compose run --rm --build dbt build
-          $compose down -v
+      # Synthetic rows in a throwaway warehouse: models, tests, PII grants and tamper detection.
+      - name: dbt build and warehouse checks
+        run: bash tests/warehouse/run_throwaway.sh
 
       - name: Build Spark image (verifies the connector jar checksums)
         run: docker build --progress=plain -t banking-cdc/spark:ci infra/docker/spark
