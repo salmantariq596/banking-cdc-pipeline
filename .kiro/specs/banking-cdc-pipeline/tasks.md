@@ -177,7 +177,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - **Status (2026-12-11): done.** Four dimensions and `fct_transactions`, full rebuild with a point-in-time customer join, holidays seed (ADR-0013). **Verified:** 88 dbt steps pass; fact rows and sums per currency equal staging; the sample query runs.
   - _Requirements: 6.1, 6.3, 6.4, 6.5, 6.6, 6.7_
 
-- [ ] 15. dbt Daily Balance Snapshot
+- [x] 15. dbt Daily Balance Snapshot
   - Create `models/marts/fct_daily_balances.sql` with grain: one row per account per day
   - Calculate opening_balance: LAG(closing_balance) OVER (PARTITION BY account_key ORDER BY date_key)
   - Calculate closing_balance: opening_balance + SUM(credits) - SUM(debits) for the day
@@ -188,9 +188,10 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Add dbt test: `closing_balance = opening_balance + total_credits - total_debits` as singular test
   - Configure: materialized = "incremental", unique_key = ["account_key", "date_key"]
   - **Verification**: Run `dbt run --models fct_daily_balances`, verify snapshots for 90 days, test accounts with no activity have carried-forward balances, run singular test - all accounts balance correctly, query sum of all closing_balances matches expected total
+  - **Status (2026-12-11): done, except the daily schedule (R-8.1), which belongs to orchestration.** Incremental model over a 90-day window; balances are summed from `fct_transactions` instead of chained with `LAG`, debits are positive and a run replaces whole days (ADR-0014). **Verified:** 102 dbt steps pass in an empty warehouse; 90 days of snapshots; closing balances at the last posting date equal the source for every account; a backfill followed by a normal run leaves no missing day.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6_
 
-- [ ] 16. dbt Dynamic PII Masking Views
+- [x] 16. dbt Dynamic PII Masking Views
   - Create PostgreSQL roles: `CREATE ROLE analyst_role`, `CREATE ROLE admin_role`
   - Create masked views: `models/marts/dim_customer_masked.sql` as view with CASE WHEN CURRENT_USER = 'admin_role' THEN full_name ELSE '***' END
   - Create `models/marts/dim_account_masked.sql` with account_number showing last 4 digits only for analysts
@@ -198,11 +199,12 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Grant permissions: `GRANT SELECT ON gold.dim_customer_masked TO analyst_role`, `GRANT SELECT ON gold.dim_customer TO admin_role`
   - Add documentation: `schema.yml` with descriptions of masking behavior
   - **Verification**: Connect as analyst_role user, query dim_customer_masked - see masked values; connect as admin_role, query dim_customer - see full values; verify masked views don't expose PII in EXPLAIN or logs
+  - **Status (2026-12-11): done.** Masked views for `analyst` and `pii_reader`; stored values only through two logged functions (ADR-0015). **Verified:** as each role on synthetic and real data the tables are denied, the views are readable and both function reads are logged. The log is a table and a server log line, not `pgaudit`.
   - _Requirements: 16.1, 16.2, 16.3, 16.4, 16.5_
 
 ### Phase 6: Reconciliation Framework
 
-- [ ] 17. Reconciliation Layer 2 - CDC to Landing
+- [x] 17. Reconciliation Layer 2 - CDC to Landing
   - Create PostgreSQL table: `reconciliation.layer2_cdc_to_landing` (topic, partition, check_date, kafka_offset_count, parquet_record_count, diff_count, diff_pct, status, checked_at)
   - Create Python script: `layer2_cdc_landing.py` using kafka-python AdminClient and pyarrow
   - Query Kafka offsets: `consumer.end_offsets()` per partition for each topic, subtract `beginning_offsets()` to get count
@@ -211,9 +213,10 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Identify missing partition-date combinations
   - Insert results with per-partition breakdown
   - **Verification**: Run script for yesterday, verify row per topic-partition in reconciliation table, diff_pct < 0.1%, script identifies specific missing partitions if any exist (test by manually deleting a Parquet file)
+  - **Status (2026-12-11): done.** `make reconcile LAYER=2` compares offsets (ADR-0016). **Verified:** 2026-12-07, 25,616 records on 15 partitions all in Bronze; with one Bronze file removed from a copy it failed and named offsets 1706-1839.
   - _Requirements: 10.1, 10.2, 10.3, 10.6_
 
-- [ ] 18. Reconciliation Layer 3 - Landing to Warehouse
+- [x] 18. Reconciliation Layer 3 - Landing to Warehouse
   - Create PostgreSQL table: `reconciliation.layer3_landing_to_warehouse` (table_name, check_date, bronze_count, silver_count, staging_count, acceptance_rate, quarantine_count, diff_count, diff_pct, status, checked_at)
   - Create Python script: `layer3_landing_warehouse.py` using PySpark and sqlalchemy
   - Count Bronze records: `spark.read.parquet("/data/bronze/table_name=?/event_date=?").count()`
@@ -224,9 +227,10 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Validate bronze = silver + quarantine
   - Insert results with multi-layer breakdown
   - **Verification**: Run script, verify acceptance_rate > 95%, quarantine_count accounted for, bronze = silver + quarantine validation passes, diff between silver and staging < 0.1%
+  - **Status (2026-12-11): done.** `make reconcile LAYER=3`, without Spark (ADR-0016). **Verified:** 2026-12-07 passes for all 5 tables; a date the later stages never processed is `INCOMPLETE`.
   - _Requirements: 11.1, 11.2, 11.3, 11.4, 5.7_
 
-- [ ] 19. Reconciliation Layer 4 - Balance Proof
+- [x] 19. Reconciliation Layer 4 - Balance Proof
   - Create dbt model: `models/reconciliation/rec_balance_proof.sql` as view
   - Calculate expected balances from fct_transactions: `SELECT account_key, date_key, SUM(amount) OVER (PARTITION BY account_key ORDER BY date_key) AS calculated_balance`
   - Join with fct_daily_balances: `JOIN fct_daily_balances USING (account_key, date_key)`
@@ -235,9 +239,10 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Create dbt test: `rec_balance_proof_test.sql` asserting `COUNT(*) = 0` from rec_balance_proof
   - Add daily debit/credit balance check: `SUM(total_debits) = SUM(total_credits)` for transfers
   - **Verification**: Run `dbt run --models rec_balance_proof`, query returns 0 rows (no discrepancies), run `dbt test` - balance proof test passes, manually inject a balance discrepancy - test fails and identifies the account/date
+  - **Status (2026-12-11): done.** `rec_balance_proof` and its test; transfer legs must cancel instead of daily debits equalling credits (ADR-0002, ADR-0015). **Verified:** no discrepancy in the real data; a tampered balance fails the test.
   - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.6, 11.6_
 
-- [ ] 20. Reconciliation Audit Trail and Alerting
+- [x] 20. Reconciliation Audit Trail and Alerting
   - Create PostgreSQL tables: `reconciliation.rec_runs` (run_id, run_type, start_time, end_time, status), `reconciliation.rec_results` (run_id, layer, table_name, check_date, status, diff_pct), `reconciliation.rec_exceptions` (exception_id, run_id, layer, severity, message, details)
   - Create views: `reconciliation.vw_latest_rec_status` (latest run per layer), `reconciliation.vw_rec_history` (last 30 days trend)
   - Create Python module: `rec_alerting.py` with SlackWebhookHandler and EmailHandler
@@ -245,6 +250,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Implement alert logic: check each rec layer result, compare to thresholds, send alert with details (layer, table, diff_pct, impacted_records)
   - Add Slack message formatting: include links to Grafana dashboard, runbook URL
   - **Verification**: Run all 4 rec layers, verify rec_runs and rec_results populated, manually inject discrepancy > 5%, verify CRITICAL alert sent to Slack/email within 1 minute, check audit tables contain exception details
+  - **Status (2026-12-11): done.** All four layers write `rec_runs`, `rec_results` and `rec_exceptions`; alerts go to the log and, if configured, Slack or email. **Verified:** exceptions recorded on real failures; email delivered to a local test server. **Not tested:** a real Slack webhook.
   - _Requirements: 9.5, 9.6, 10.5, 11.4, 12.3, 20.7_
 
 ### Phase 7: Orchestration with Airflow

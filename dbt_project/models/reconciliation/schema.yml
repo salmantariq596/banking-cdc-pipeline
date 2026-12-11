@@ -1,0 +1,7 @@
+version: 2
+
+models:
+  - name: rec_balance_proof
+    description: >-
+      Layer 4: snapshot balances that differ from the transaction sum, and transfers whose legs do
+      not cancel. Empty when the ledger is consistent.

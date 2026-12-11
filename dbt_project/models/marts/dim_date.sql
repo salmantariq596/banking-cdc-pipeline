@@ -1,3 +1,5 @@
+{{ config(grants={'select': ['analyst', 'pii_reader']}) }}
+
 -- One row per calendar day, from the earliest date quality accepts (2000-01-01) to 2030.
 -- The weekend follows the UAE: Friday and Saturday until 2021, Saturday and Sunday from 2022. Holidays are the fixed-date ones in seeds/holidays.csv.
 with days as (

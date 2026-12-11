@@ -28,6 +28,9 @@ them older than the rest.
 | `dbt_project/models/intermediate/` | customer versions (SCD2) and their unit test |
 | `dbt_project/models/marts/dim_customer.sql` | the customer dimension table ([ADR-0012](../adr/0012-customer-history-scd2.md)) |
 | `dbt_project/models/marts/` (others) | `dim_account`, `dim_date`, `dim_transaction_type`, `fct_transactions` ([ADR-0013](../adr/0013-star-schema.md)) |
+| `dbt_project/models/marts/fct_daily_balances.sql` | balance per account and day, last 90 days per run ([ADR-0014](../adr/0014-daily-balances.md)) |
+| `dbt_project/models/marts/*_masked.sql` | masked views for analysts; stored values only through logged functions ([ADR-0015](../adr/0015-pii-access.md)) |
+| `dbt_project/models/reconciliation/rec_balance_proof.sql` | balance proof; every row is a discrepancy |
 | `dbt_project/seeds/holidays.csv` | fixed-date holidays for `dim_date` |
 | `dbt_project/tests/` | one current version, ranges, pseudonyms only, agreement with staging |
 

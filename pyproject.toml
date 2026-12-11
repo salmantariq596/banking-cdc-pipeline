@@ -26,18 +26,21 @@ dev = [
     "fastavro>=1.12,<2",
     "confluent-kafka>=2.11,<3",
     "psycopg[binary]>=3.2,<4",
+    "pyarrow>=18,<25",
 ]
 bronze = ["fastavro>=1.12,<2"]  # Spark itself comes from infra/docker/spark
 reconciliation = [
     "confluent-kafka>=2.11,<3",
     "fastavro>=1.12,<2",
     "psycopg[binary]>=3.2,<4",
+    "pyarrow>=18,<25",
 ]
 
 [project.scripts]
 banking-seed = "banking_cdc.generator.cli:seed_main"
 banking-simulate = "banking_cdc.generator.cli:simulate_main"
 banking-reconcile-l1 = "banking_cdc.reconciliation.cli:main"
+banking-reconcile = "banking_cdc.reconciliation.layers_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -78,6 +81,12 @@ packages = ["banking_cdc"]
 [[tool.mypy.overrides]]
 module = ["pymssql", "pymssql.*", "faker", "faker.*", "fastavro", "confluent_kafka", "pyspark", "pyspark.*"]
 ignore_missing_imports = true
+
+# pyarrow ships partial stubs that strict mode cannot use.
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
 
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
