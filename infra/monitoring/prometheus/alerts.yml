@@ -1,0 +1,19 @@
+# Alert rules (Task 28). Connector state and reconciliation results live in the warehouse and are
+# alerted by Airflow and the reconciliation alert channels; these cover the broker side.
+groups:
+  - name: kafka
+    rules:
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Consumer group {{ $labels.consumergroup }} is {{ $value }} messages behind on {{ $labels.topic }}"
+      - alert: KafkaExporterDown
+        expr: up{job="kafka-exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "kafka-exporter is not answering; lag is not being measured"

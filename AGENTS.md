@@ -54,6 +54,7 @@ infra/monitoring/         Prometheus config (Grafana dashboards later)
 fraud-detection-streams/  Kafka Streams fraud rules and PII masking (Java, built in Docker)
 connectors/               Kafka Connect / Debezium connector configs (JSON)
 sql/source/               SQL Server DDL, CDC enablement, stored procedures (ordered, idempotent)
+terraform/                AWS reference (plan-only, validated not applied)
 airflow/dags/             Airflow DAGs (daily pipeline, monitoring, intraday reconciliation, batch fraud)
 dbt_project/              dbt models and tests over the warehouse (staging views, dimensions, transaction and balance facts)
 sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
@@ -153,8 +154,10 @@ make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
 make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table
 make fraud             # build, test and start the fraud detection app
 make fraud-alerts      # print fraud alerts
+make terraform-validate  # fmt check and validate terraform/ (no AWS account)
 make airflow           # build and start Airflow (UI port AIRFLOW_PORT, default 8080)
 make masking           # start the PII-masked topic copies
+make up-monitoring     # Prometheus, kafka-exporter and Grafana (http://localhost:3000)
 make down / make clean
 ```
 

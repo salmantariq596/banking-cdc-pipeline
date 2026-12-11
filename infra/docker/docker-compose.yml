@@ -180,6 +180,7 @@ services:
       DW_LOADER_PASSWORD: ${DW_LOADER_PASSWORD:?Set DW_LOADER_PASSWORD in .env}
       DW_TRANSFORMER_PASSWORD: ${DW_TRANSFORMER_PASSWORD:?Set DW_TRANSFORMER_PASSWORD in .env}
       AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD in .env}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?Set GRAFANA_DB_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -429,8 +430,32 @@ services:
       - "127.0.0.1:9090:9090"
     volumes:
       - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     mem_limit: 512m
+    logging: *default-logging
+    networks: [banking]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: banking-grafana
+    profiles: [monitoring]
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?Set GRAFANA_DB_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    mem_limit: 384m
     logging: *default-logging
     networks: [banking]
 
@@ -439,6 +464,7 @@ networks:
     name: banking-network
 
 volumes:
+  grafana-data:
   sqlserver-data:
   kafka-data:
   postgres-data:

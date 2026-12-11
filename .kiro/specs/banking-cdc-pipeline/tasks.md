@@ -305,6 +305,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 ### Phase 8: Advanced Features
 
 - [ ] 25. Schema Evolution Handling
+  - **Status:** not implemented (ADR-0020): needs a design for CDC capture instances and every layer that names columns.
   - Add new column to SQL Server: `ALTER TABLE CUSTOMERS ADD risk_rating VARCHAR(20)`
   - Configure Schema Registry: set compatibility = "FORWARD" (new fields can be added)
   - Update Debezium connector: set `schema.evolution` = "warn" (log but continue)
@@ -316,6 +317,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 2.7, 21.5_
 
 - [ ] 26. Incremental Processing Optimization
+  - **Status:** partly implemented (ADR-0020). Done and measured: indexes on `gold.fct_transactions` (lookup 85-212 ms to 0.2 ms on 341k rows). Not done: Spark watermarking, dbt merge strategy, Bronze compaction, the 1M-row benchmark.
   - Implement Spark watermarking in cdc_processor.py: `withWatermark("transaction_date", "1 hour")` to handle late-arriving events
   - Optimize dbt models: add `incremental_strategy = "merge"`, `partition_by = {"field": "date_key", "data_type": "int"}` to fct_transactions
   - Add incremental predicates: `WHERE date_key > (SELECT MAX(date_key) FROM {{ this }}) - 7` (process last 7 days for late data)
@@ -326,6 +328,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 19.2, 19.3, 19.5_
 
 - [ ] 27. Cloud Deployment Configuration - AWS
+  - **Status:** implemented, pending verification of `terraform plan`: modules and three tfvars pass `terraform fmt -check` and `terraform validate` (ADR-0018). No AWS credentials here, so no plan and no cost estimate.
   - Create Terraform project: `/terraform` with modules structure
   - Create module `modules/rds`: SQL Server RDS instance (db.r6i.xlarge, 100GB storage, Multi-AZ, automated backups)
   - Create module `modules/msk`: Managed Kafka cluster (kafka.m5.large, 3 brokers, 1TB storage per broker)
@@ -340,6 +343,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 21.1, 21.3, 21.4, 21.5, 21.6_
 
 - [ ] 28. Observability Stack - Prometheus + Grafana
+  - **Status:** partly implemented (ADR-0019). Verified: Grafana healthy, 3 dashboards provisioned and all 12 panel queries return data through the Grafana API, warehouse datasource OK, Prometheus rules loaded and healthy. Not done: Data Quality dashboard, JMX/StatsD/Pushgateway, custom metrics, Loki, JSON logging in Java, connector and reconciliation alert rules in Grafana, the stop-connector alert test.
   - Add Prometheus and Grafana to Docker Compose
   - Configure Prometheus scraping: JMX exporter for Kafka (port 7071), JMX exporter for Debezium (port 8080), StatsD exporter for Airflow, custom metrics endpoint for Spark jobs (pushgateway)
   - Create custom metrics: `cdc_events_processed_total`, `fraud_alerts_generated_total`, `reconciliation_diff_pct`, `data_quality_acceptance_rate`
@@ -353,6 +357,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 ### Phase 9: Testing and Documentation
 
 - [ ] 29. Comprehensive Testing Suite
+  - **Status:** partly met by earlier tasks: 169 unit tests with 92% coverage (Python), Java tests in CI, `make test-warehouse` (119 dbt steps, PII grants, tamper checks) and `make test-spark`, all run by CI (`ci-gate`). Not built: Great Expectations suites (dbt tests and the quality job cover the same ground), the end-to-end, schema-evolution, failure-recovery and 10k TPS performance tests, sqlfluff. Left open.
   - Create unit tests: `tests/unit/test_cdc_processor.py` (pytest: test CDC op handling, schema parsing), `tests/unit/test_fraud_rules.py` (JUnit: test velocity/anomaly detection logic), `tests/unit/test_dbt_macros.sql` (dbt test: test PII masking, SCD2 logic)
   - Create integration tests: `tests/integration/test_e2e_cdc_flow.py` (insert in SQL Server → verify in data warehouse within 5 minutes), `tests/integration/test_schema_evolution.py` (add column → verify end-to-end), `tests/integration/test_failure_recovery.py` (kill Kafka → verify recovery from checkpoint)
   - Create performance tests: `tests/performance/test_throughput.py` (Locust or custom: generate 10k TPS, measure end-to-end latency), `tests/performance/benchmark_queries.sql` (measure warehouse query performance)
@@ -363,6 +368,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7_
 
 - [ ] 30. Documentation and Runbooks
+  - **Status:** implemented, pending verification: `docs/architecture.md`, `setup-guide.md`, `runbook.md`, `developer-guide.md` and an updated README exist. Nobody has followed the setup guide on a clean machine, and the schema change and restore procedures in the runbook were not exercised.
   - Create `docs/architecture.md`: system overview diagram, component descriptions, design decisions (why Debezium, why medallion architecture, why lambda pattern), data flow diagrams (source → warehouse), technology justification
   - Create `docs/setup-guide.md`: prerequisites (Docker, 16GB RAM, 50GB disk), step-by-step installation (clone repo, create .env, make up, verify services), configuration (how to customize TPS, change retention, scale workers), troubleshooting (common errors: port conflicts, out of memory, Kafka startup delays)
   - Create `docs/runbook.md`: operations (how to restart services, how to scale Spark, how to add Kafka partitions), monitoring playbook (what to watch, alert response procedures), incident response (CDC lag incident, reconciliation failure, fraud detection down), schema change procedure (step-by-step with rollback plan), disaster recovery (backup strategy, recovery time objectives)

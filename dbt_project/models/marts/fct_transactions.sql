@@ -1,3 +1,11 @@
+{{
+    config(
+        indexes=[
+            {'columns': ['transaction_key'], 'unique': True},
+            {'columns': ['date_key', 'account_key']},
+        ],
+    )
+}}
 -- One row per transaction, soft-deleted rows included: filter on is_deleted when adding amounts.
 -- Rebuilt in full so that customer_key always matches the rebuilt dim_customer (ADR-0013).
 -- Left joins keep every transaction; a missing key fails its test instead of dropping the row.
