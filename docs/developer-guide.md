@@ -32,8 +32,9 @@ touches money or reconciliation.
 1. DDL and CDC enablement in `sql/source/`; a stored procedure if it moves money.
 2. Add it to `TABLES` in the reconciliation package and to the Debezium table list, and review
    and register its columns in `src/banking_cdc/bronze/masking.py` (`SAFE_COLUMNS`); without that
-   entry Bronze rejects the table's events. List only columns that cannot hold PII; leave out
-   free text and anything a caller supplies, even if it looks harmless.
+   entry Bronze rejects the table's events. List only columns that cannot hold PII. Leave out
+   free text and anything a caller supplies; reviewed numeric amounts, currency codes, ids and
+   timestamps may be listed, because Silver needs them as typed values.
 3. Silver schema and quality rules, then staging DDL in `sql/warehouse/`.
 4. dbt staging view, model and tests; unit tests with fixtures that contain no real PII.
 5. Run a day end to end and reconcile; update docs and the task list.

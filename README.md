@@ -65,11 +65,11 @@ make db-init                  # schema, procedures, CDC, least-privilege logins
 make seed                     # 10k customers, 20k accounts, 90 days of history
 make connector-deploy         # Debezium snapshot + streaming into Kafka (docs/guides/cdc-connector.md)
 make simulate TPS=100 DURATION=60
-make bronze ARGS=--once       # after the connector snapshot is done; `make bronze` keeps it running
-D=$(date -u +%F)              # Bronze files are dated by when Kafka received the events
-make silver DATE=$D && make quality DATE=$D && make stage DATE=$D
+make bronze                   # leave running; first wait for "snapshot completed" in the Connect log
+# once a UTC day has ended, for each event_date folder under data/bronze:
+make silver DATE=YYYY-MM-DD && make quality DATE=YYYY-MM-DD && make stage DATE=YYYY-MM-DD
 make dbt                      # build and test the warehouse models
-make reconcile LAYER=2 DATE=$D   # layer 2 reports INCOMPLETE until that UTC day has ended
+make reconcile LAYER=2 DATE=YYYY-MM-DD   # then LAYER=3 and LAYER=4
 ```
 
 Full guide with troubleshooting: [docs/setup-guide.md](docs/setup-guide.md). Operations:

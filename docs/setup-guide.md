@@ -22,20 +22,25 @@ make connector-deploy    # Debezium snapshot and streaming
 make connector-status    # should say RUNNING
 ```
 
-Bronze lands events under the date Kafka received them, so after a fresh install use today's UTC
-date (`date -u +%F`) in place of the example date below. Wait until `make connector-status`
-shows the initial snapshot is done, drain once, then run the pipeline for that date. Afterwards
-start `make bronze` (without `--once`) so new events keep arriving; the daily DAG does not start it.
-Do not run two Bronze queries on the same checkpoint at once.
+Bronze lands events under the date Kafka received them, so the dates to process are the UTC dates
+you see in `data/bronze/table_name=*/event_date=*` (not a fixed example date). A fresh install may
+span two dates if it crosses UTC midnight; process every one.
+
+1. Wait for the initial snapshot: `docker logs banking-kafka-connect 2>&1 | grep -i "snapshot completed"`
+   must show a line for the connector.
+2. Start continuous landing: `make bronze` (leave it running; use one Bronze query per checkpoint,
+   never two). The daily DAG does not start it. For a one-off drain instead, run
+   `make bronze ARGS=--once`.
+3. After a UTC day has ended, run these for that date (replace `DATE`), and again for any date
+   whose Bronze data changed later:
 
 ```bash
-make bronze ARGS=--once   # drains what is in Kafka and exits
-make silver DATE=2026-12-07
-make quality DATE=2026-12-07
-make stage DATE=2026-12-07
+make silver DATE=YYYY-MM-DD
+make quality DATE=YYYY-MM-DD
+make stage DATE=YYYY-MM-DD
 make dbt
-make reconcile-l1 DATE=2026-12-07
-make reconcile LAYER=2 DATE=2026-12-07   # then LAYER=3 and LAYER=4; layer 2 needs a finished UTC day
+make reconcile-l1 DATE=YYYY-MM-DD
+make reconcile LAYER=2 DATE=YYYY-MM-DD   # then LAYER=3 and LAYER=4; they need a finished UTC day
 ```
 
 Optional services:
