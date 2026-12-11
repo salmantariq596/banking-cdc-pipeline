@@ -11,6 +11,10 @@ variable "broker_instance_type" {
 variable "broker_count" {
   type        = number
   description = "A multiple of the number of subnets."
+  validation {
+    condition     = var.broker_count % 3 == 0
+    error_message = "broker_count must be a multiple of 3 (the root module passes three subnets)."
+  }
 }
 
 variable "volume_size_gb" {

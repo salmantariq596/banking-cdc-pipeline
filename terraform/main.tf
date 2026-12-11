@@ -23,6 +23,13 @@ resource "aws_vpc_security_group_ingress_rule" "self" {
   description                  = "Traffic between the data services"
 }
 
+resource "aws_vpc_security_group_egress_rule" "self" {
+  security_group_id            = aws_security_group.data.id
+  referenced_security_group_id = aws_security_group.data.id
+  ip_protocol                  = "-1"
+  description                  = "Traffic between the data services"
+}
+
 resource "aws_vpc_security_group_egress_rule" "https" {
   security_group_id = aws_security_group.data.id
   cidr_ipv4         = "0.0.0.0/0"
@@ -49,12 +56,14 @@ resource "aws_secretsmanager_secret_version" "debezium_db" {
 }
 
 module "s3" {
+  tags                = local.tags
   source              = "./modules/s3"
   name_prefix         = local.name_prefix
   bronze_glacier_days = var.bronze_glacier_days
 }
 
 module "rds" {
+  tags                   = local.tags
   source                 = "./modules/rds"
   name_prefix            = local.name_prefix
   instance_class         = var.rds.instance_class
@@ -66,6 +75,7 @@ module "rds" {
 }
 
 module "msk" {
+  tags                 = local.tags
   source               = "./modules/msk"
   name_prefix          = local.name_prefix
   broker_instance_type = var.msk.instance_type
@@ -76,6 +86,7 @@ module "msk" {
 }
 
 module "iam" {
+  tags             = local.tags
   source           = "./modules/iam"
   name_prefix      = local.name_prefix
   lake_bucket_arns = module.s3.bucket_arns
@@ -86,6 +97,7 @@ module "iam" {
 }
 
 module "emr" {
+  tags                 = local.tags
   source               = "./modules/emr"
   name_prefix          = local.name_prefix
   master_instance_type = var.emr.master_instance_type
@@ -99,6 +111,7 @@ module "emr" {
 }
 
 module "redshift" {
+  tags                   = local.tags
   count                  = var.redshift.enabled ? 1 : 0
   source                 = "./modules/redshift"
   name_prefix            = local.name_prefix
@@ -109,6 +122,7 @@ module "redshift" {
 }
 
 module "mwaa" {
+  tags               = local.tags
   source             = "./modules/mwaa"
   name_prefix        = local.name_prefix
   environment_class  = var.mwaa_environment_class

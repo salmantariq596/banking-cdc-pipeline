@@ -8,7 +8,8 @@ if command -v cygpath >/dev/null; then root="$(cygpath -w "$root")"; fi
 name="warehouse-test-$$"
 env_args=(-e POSTGRES_USER=u -e POSTGRES_PASSWORD=throwaway -e POSTGRES_DB=d
     -e RECON_WRITER_PASSWORD=throwaway -e DW_LOADER_PASSWORD=throwaway
-    -e DW_TRANSFORMER_PASSWORD=throwaway -e AIRFLOW_DB_PASSWORD=throwaway)
+    -e DW_TRANSFORMER_PASSWORD=throwaway -e AIRFLOW_DB_PASSWORD=throwaway
+    -e GRAFANA_DB_PASSWORD=throwaway)
 
 cleanup() {
     docker rm -f "$name" >/dev/null 2>&1 || true
