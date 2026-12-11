@@ -23,6 +23,17 @@ class Check:
     details: Mapping[str, Any] = field(default_factory=dict)
 
 
+def unchecked(layer: int, day: date, error: Exception) -> Check:
+    """The result of a run that could not read its inputs. Only the error type is kept."""
+    details = {"error": type(error).__name__}
+    return Check(layer, "collection", day, INCOMPLETE, Decimal(0), details)
+
+
+def collected(layer: int, day: date) -> Check:
+    """Each run that could read its inputs says so, replacing an earlier ``unchecked`` result."""
+    return Check(layer, "collection", day, PASS, Decimal(0))
+
+
 def percentage(difference: int, total: int) -> Decimal:
     """``difference`` as a percentage of ``total``; any difference against nothing is 100."""
     if difference == 0:

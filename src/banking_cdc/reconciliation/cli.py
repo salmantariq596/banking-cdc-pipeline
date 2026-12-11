@@ -22,7 +22,7 @@ from banking_cdc.bronze.decode import decode_avro, registry_lookup
 from banking_cdc.config import load_env_file, required
 from banking_cdc.logging_setup import configure_logging
 from banking_cdc.reconciliation.audit import record_run
-from banking_cdc.reconciliation.checks import Check
+from banking_cdc.reconciliation.checks import Check, collected, unchecked
 from banking_cdc.reconciliation.layer1 import (
     TABLES,
     Change,
@@ -183,19 +183,22 @@ def main() -> None:
         user=env.get("RECON_DB_USER", "reconciler"),
         password=required("RECON_DB_PASSWORD"),
     )
-    warehouse = psycopg.connect(
-        host=env.get("POSTGRES_HOST", "localhost"),
-        port=env.get("POSTGRES_PORT", "5432"),
-        dbname=required("POSTGRES_DB"),
-        user="recon_writer",  # insert-only (sql/warehouse/030)
-        password=required("RECON_WRITER_PASSWORD"),
-    )
+
+    def connect_warehouse() -> psycopg.Connection[Any]:
+        return psycopg.connect(
+            host=env.get("POSTGRES_HOST", "localhost"),
+            port=env.get("POSTGRES_PORT", "5432"),
+            dbname=required("POSTGRES_DB"),
+            user="recon_writer",  # insert-only (sql/warehouse/030)
+            password=required("RECON_WRITER_PASSWORD"),
+        )
 
     failed = False
     started = datetime.now(UTC)
     checks: list[Check] = []
+    error: Exception | None = None
     try:
-        with warehouse:  # one transaction: a run is recorded for all tables or none
+        with connect_warehouse() as warehouse:  # one transaction: all tables or none
             for table in TABLES:
                 expected, complete = read_source(source, table, start, end)
                 result = compare(expected, read_topic(consumer, lookup, table, start, end))
@@ -223,6 +226,7 @@ def main() -> None:
                     result.mismatched_count,
                     result.duplicate_count,
                 )
+            checks.append(collected(1, args.date))
             record_run(
                 warehouse,
                 uuid4(),
@@ -233,8 +237,28 @@ def main() -> None:
                 checks,
                 window_end,
             )
+    except Exception as caught:  # the run rolled back; the audit must still show it failed
+        error = caught
+        LOG.error("layer1 could not be checked: %s", type(caught).__name__)
     finally:
         consumer.close()
         source.close()
+    if error is not None:
+        # Its own transaction: the failed one is gone. Tables that were already compared are
+        # alerted on but not stored, because the run as a whole did not complete.
+        incomplete = unchecked(1, args.date, error)
+        with connect_warehouse() as warehouse:
+            record_run(
+                warehouse,
+                uuid4(),
+                "layer1",
+                args.date,
+                started,
+                datetime.now(UTC),
+                [incomplete],
+                window_end,
+            )
+        checks.append(incomplete)
+        failed = True
     alert(checks, env, handlers_from_env(env))
     raise SystemExit(1 if failed else 0)

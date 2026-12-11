@@ -9,7 +9,6 @@ import argparse
 import logging
 import os
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -22,7 +21,15 @@ from banking_cdc.config import load_env_file, required
 from banking_cdc.logging_setup import configure_logging
 from banking_cdc.reconciliation import lake, layer2, layer3
 from banking_cdc.reconciliation.audit import record_run
-from banking_cdc.reconciliation.checks import FAIL, INCOMPLETE, PASS, Check, percentage
+from banking_cdc.reconciliation.checks import (
+    FAIL,
+    INCOMPLETE,
+    PASS,
+    Check,
+    collected,
+    percentage,
+    unchecked,
+)
 from banking_cdc.reconciliation.layer1 import TABLES, TOPIC_RETENTION, window
 from banking_cdc.reconciliation.rec_alerting import alert, handlers_from_env
 
@@ -210,17 +217,6 @@ def _connect(user: str, password_variable: str) -> Any:
         user=user,
         password=required(password_variable),
     )
-
-
-def unchecked(layer: int, day: date, error: Exception) -> Check:
-    """The result of a run that could not read its inputs. Only the error type is kept."""
-    details = {"error": type(error).__name__}
-    return Check(layer, "collection", day, INCOMPLETE, Decimal(0), details)
-
-
-def collected(layer: int, day: date) -> Check:
-    """Each run that could read its inputs says so, replacing an earlier ``unchecked`` result."""
-    return Check(layer, "collection", day, PASS, Decimal(0))
 
 
 def collect(
