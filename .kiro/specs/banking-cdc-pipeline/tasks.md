@@ -326,6 +326,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 19.2, 19.3, 19.5_
 
 - [ ] 27. Cloud Deployment Configuration - AWS
+  - **Status:** implemented, pending verification of `terraform plan`: modules and three tfvars pass `terraform fmt -check` and `terraform validate` (ADR-0018). No AWS credentials here, so no plan and no cost estimate.
   - Create Terraform project: `/terraform` with modules structure
   - Create module `modules/rds`: SQL Server RDS instance (db.r6i.xlarge, 100GB storage, Multi-AZ, automated backups)
   - Create module `modules/msk`: Managed Kafka cluster (kafka.m5.large, 3 brokers, 1TB storage per broker)

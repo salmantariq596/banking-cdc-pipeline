@@ -18,7 +18,7 @@ WORKERS ?= 8
 
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
-        connector-deploy connector-status bronze stage dbt warehouse-init test-pii test-warehouse airflow reconcile reconcile-l1 \
+        connector-deploy connector-status bronze stage dbt warehouse-init test-pii test-warehouse airflow terraform-validate reconcile reconcile-l1 \
         fraud fraud-alerts masking silver quality test-spark
 
 help: ## List available commands
@@ -158,3 +158,8 @@ reconcile: ## Layers 2-4: make reconcile LAYER=2 DATE=YYYY-MM-DD
 reconcile-l1: ## Source vs Kafka: make reconcile-l1 DATE=YYYY-MM-DD [UNTIL=...+00:00]
 	test -n "$(DATE)" || { echo "Usage: make reconcile-l1 DATE=YYYY-MM-DD"; exit 1; }
 	$(VENV_BIN)/banking-reconcile-l1 --date $(DATE) $(if $(UNTIL),--until $(UNTIL))
+
+terraform-validate: ## fmt check and validate the Terraform reference (needs Docker, no AWS account)
+	docker run --rm -v "$(CURDIR)/terraform:/tf" -w /tf hashicorp/terraform:1.9 init -backend=false -input=false
+	docker run --rm -v "$(CURDIR)/terraform:/tf" -w /tf hashicorp/terraform:1.9 fmt -recursive -check
+	docker run --rm -v "$(CURDIR)/terraform:/tf" -w /tf hashicorp/terraform:1.9 validate

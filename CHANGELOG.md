@@ -6,6 +6,7 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Terraform reference for AWS (Task 27), validate-only, `make terraform-validate`, ADR-0018.
 - Airflow orchestration (Tasks 21-24): daily pipeline, 5-minute monitoring, intraday reconciliation
   and batch fraud DAGs, `gold.fct_fraud_analysis`, `gold.account_risk_scores`, `make airflow`,
   ADR-0017. Needs `AIRFLOW_DB_PASSWORD` in `.env`, then `make up` and `make warehouse-init`.
