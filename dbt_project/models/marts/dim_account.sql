@@ -1,6 +1,8 @@
 -- Current state of every account (type 1). customer_key is the customer's current version;
 -- facts carry the version that applied when the transaction happened.
 -- The account number is the keyed pseudonym made at Bronze ingestion (ADR-0004).
+{{ config(grants={'select': ['pii_auditor']}) }}
+
 select
     md5(cast(a.account_id as text)) as account_key,
     a.account_id,

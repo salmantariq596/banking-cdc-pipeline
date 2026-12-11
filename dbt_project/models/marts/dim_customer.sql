@@ -1,5 +1,7 @@
 -- SCD type 2 customer dimension (R-7). The PII values are the keyed pseudonyms made at Bronze
 -- ingestion (ADR-0004), so nothing is masked here; a test fails if a clear value ever arrives.
+{{ config(grants={'select': ['pii_auditor']}) }}
+
 select
     md5(concat_ws(
         '|',

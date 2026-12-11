@@ -47,6 +47,17 @@ models:
                 to: ref('dim_customer')
                 field: customer_key
 
+  - name: dim_customer_masked
+    description: >-
+      dim_customer with every PII column replaced by stars. Analysts and PII readers read this;
+      stored values come only from audit.read_customer_pii(), which logs the access.
+
+  - name: dim_account_masked
+    description: dim_account showing only the last four characters of the account number.
+
+  - name: fct_transactions_masked
+    description: fct_transactions with the caller-supplied reference and description hidden.
+
   - name: fct_transactions
     config:
       tags: [pii]

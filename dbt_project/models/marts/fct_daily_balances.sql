@@ -11,6 +11,7 @@
         unique_key='date_key',
         on_schema_change='fail',
         post_hook='analyze {{ this }}',
+        grants={'select': ['analyst', 'pii_reader']},
         indexes=[
             {'columns': ['account_key', 'date_key'], 'unique': True},
             {'columns': ['date_key']}
