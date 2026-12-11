@@ -218,6 +218,11 @@ def unchecked(layer: int, day: date, error: Exception) -> Check:
     return Check(layer, "collection", day, INCOMPLETE, Decimal(0), details)
 
 
+def collected(layer: int, day: date) -> Check:
+    """Each run that could read its inputs says so, replacing an earlier ``unchecked`` result."""
+    return Check(layer, "collection", day, PASS, Decimal(0))
+
+
 def collect(
     layer: int, run_id: UUID, day: date, data: Path, until: datetime | None = None
 ) -> tuple[list[Check], list[tuple[Any, ...]]]:
@@ -254,6 +259,7 @@ def main() -> None:
     insert = {2: LAYER2_INSERT, 3: LAYER3_INSERT}.get(args.layer, "")
     try:
         checks, rows = collect(args.layer, run_id, args.date, args.data)
+        checks.append(collected(args.layer, args.date))
     except Exception as error:  # whatever broke, the audit must not keep showing the last PASS
         LOG.error("layer%d could not be checked: %s", args.layer, type(error).__name__)
         checks, rows = [unchecked(args.layer, args.date, error)], []

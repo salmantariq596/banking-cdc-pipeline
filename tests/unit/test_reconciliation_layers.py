@@ -98,6 +98,11 @@ def test_a_run_that_cannot_collect_is_incomplete_and_alerts() -> None:
     assert rec_alerting.severity(result) == "WARNING"
 
 
+def test_a_good_run_supersedes_an_earlier_collection_failure() -> None:
+    assert layers_cli.collected(2, DAY).status == PASS
+    assert layers_cli.collected(2, DAY).name == layers_cli.unchecked(2, DAY, OSError()).name
+
+
 def test_layer3_is_incomplete_when_a_stage_never_ran() -> None:
     counts = layer3.LayerCounts(bronze=3, silver=None, clean=None, quarantine=None, duplicates=None)
     assert layer3.table_status(layer3.compare_table(counts, {}, {})) == INCOMPLETE
