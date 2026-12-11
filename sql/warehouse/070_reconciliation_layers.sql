@@ -85,6 +85,9 @@ GRANT INSERT ON
     reconciliation.rec_runs, reconciliation.rec_results, reconciliation.rec_exceptions,
     reconciliation.layer2_cdc_to_landing, reconciliation.layer3_landing_to_warehouse
 TO recon_writer;
+-- dw_transformer reads the run history so the fraud DAG can wait for a finished day.
+GRANT SELECT ON reconciliation.rec_runs TO dw_transformer;
+GRANT USAGE ON SCHEMA reconciliation TO dw_transformer;
 GRANT SELECT ON
     reconciliation.rec_runs, reconciliation.rec_results, reconciliation.rec_exceptions,
     reconciliation.layer2_cdc_to_landing, reconciliation.layer3_landing_to_warehouse,

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
 
@@ -49,12 +51,21 @@ def _bronze(root: Path, table: str, day: str) -> ds.Dataset | None:
     return ds.dataset(paths, format="parquet") if paths else None
 
 
-def bronze_offsets(root: Path, table: str, day: str) -> dict[int, list[int]]:
-    """Kafka offsets landed for one table and date, by partition (tombstones included)."""
+def bronze_offsets(
+    root: Path, table: str, day: str, before: datetime | None = None
+) -> dict[int, list[int]]:
+    """Kafka offsets landed for one table and date, by partition (tombstones included).
+
+    ``before`` keeps only records stamped earlier, to match a Kafka read that stopped there.
+    """
     data = _bronze(root, table, day)
     offsets: dict[int, list[int]] = {}
     if data is not None:
-        rows = data.to_table(columns=["partition", "offset"]).to_pydict()
+        cut = None
+        if before is not None:  # Bronze stores UTC instants as timestamps without a zone
+            stop = before.astimezone(UTC).replace(tzinfo=None)
+            cut = pc.field("kafka_timestamp") < pa.scalar(stop, type=pa.timestamp("ns"))
+        rows = data.to_table(columns=["partition", "offset"], filter=cut).to_pydict()
         for partition, offset in zip(rows["partition"], rows["offset"], strict=True):
             offsets.setdefault(partition, []).append(offset)
     return offsets

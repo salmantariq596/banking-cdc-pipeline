@@ -179,6 +179,7 @@ services:
       RECON_WRITER_PASSWORD: ${RECON_WRITER_PASSWORD:?Set RECON_WRITER_PASSWORD in .env}
       DW_LOADER_PASSWORD: ${DW_LOADER_PASSWORD:?Set DW_LOADER_PASSWORD in .env}
       DW_TRANSFORMER_PASSWORD: ${DW_TRANSFORMER_PASSWORD:?Set DW_TRANSFORMER_PASSWORD in .env}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -291,6 +292,66 @@ services:
     volumes:
       - ../../dbt_project:/dbt:ro
     mem_limit: 512m
+    logging: *default-logging
+    networks: [banking]
+
+  # Scheduler, API server and DAG processor in one container (Task 21), `make airflow`.
+  # LocalExecutor; Celery would be the scale-out option (design review B19).
+  airflow:
+    build:
+      context: ./airflow
+    image: banking-cdc/airflow:3.2.2
+    container_name: banking-airflow
+    profiles: [airflow]
+    init: true
+    user: "1000:0"  # the lake folders belong to the Spark image's user (uid 1000)
+    command: [standalone]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__PARALLELISM: "2"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      # The password goes into a URL, so use letters and digits.
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD in .env}@postgres:5432/airflow
+      PYTHONPATH: /app/src
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      DW_LOADER_PASSWORD: ${DW_LOADER_PASSWORD:?Set DW_LOADER_PASSWORD in .env}
+      DW_TRANSFORMER_PASSWORD: ${DW_TRANSFORMER_PASSWORD:?Set DW_TRANSFORMER_PASSWORD in .env}
+      RECON_WRITER_PASSWORD: ${RECON_WRITER_PASSWORD:?Set RECON_WRITER_PASSWORD in .env}
+      RECON_DB_PASSWORD: ${RECON_DB_PASSWORD:?Set RECON_DB_PASSWORD in .env}
+      SQL_HOST: sqlserver
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      KAFKA_CONNECT_URL: http://kafka-connect:8083
+      REC_SLACK_WEBHOOK_URL: ${REC_SLACK_WEBHOOK_URL:-}
+      REC_SMTP_HOST: ${REC_SMTP_HOST:-}
+      REC_SMTP_PORT: ${REC_SMTP_PORT:-25}
+      REC_SMTP_USER: ${REC_SMTP_USER:-}
+      REC_SMTP_PASSWORD: ${REC_SMTP_PASSWORD:-}
+      REC_ALERT_TO: ${REC_ALERT_TO:-}
+      HOME: /home/airflow
+      DBT_PROJECT_DIR: /dbt
+      DBT_PROFILES_DIR: /dbt
+      DBT_TARGET_PATH: /tmp/dbt-target
+      DBT_LOG_PATH: /tmp/dbt-logs
+    ports:
+      - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
+    volumes:
+      - ../../src:/app/src:ro
+      - ../../data:/data
+      - ../../dbt_project:/dbt:ro
+      - ../../airflow/dags:/opt/airflow/dags:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+    mem_limit: 3g
     logging: *default-logging
     networks: [banking]
 
