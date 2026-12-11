@@ -23,18 +23,19 @@ make connector-status    # should say RUNNING
 ```
 
 Bronze lands events under the date Kafka received them, so after a fresh install use today's UTC
-date (`date -u +%F`) in place of the example date below. Keep `make bronze` running (without
-`--once`) so that new events keep arriving; the daily DAG does not start it. Then run the pipeline
-for that date:
+date (`date -u +%F`) in place of the example date below. Wait until `make connector-status`
+shows the initial snapshot is done, drain once, then run the pipeline for that date. Afterwards
+start `make bronze` (without `--once`) so new events keep arriving; the daily DAG does not start it.
+Do not run two Bronze queries on the same checkpoint at once.
 
 ```bash
-make bronze ARGS=--once   # drains what is in Kafka and exits; for continuous landing run `make bronze`
+make bronze ARGS=--once   # drains what is in Kafka and exits
 make silver DATE=2026-12-07
 make quality DATE=2026-12-07
 make stage DATE=2026-12-07
 make dbt
 make reconcile-l1 DATE=2026-12-07
-make reconcile LAYER=2 DATE=2026-12-07   # then LAYER=3 and LAYER=4
+make reconcile LAYER=2 DATE=2026-12-07   # then LAYER=3 and LAYER=4; layer 2 needs a finished UTC day
 ```
 
 Optional services:
