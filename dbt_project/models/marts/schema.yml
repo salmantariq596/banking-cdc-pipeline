@@ -14,3 +14,100 @@ models:
         data_tests: [not_null]
       - name: is_current
         data_tests: [not_null]
+
+  - name: dim_date
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+      - name: date_actual
+        data_tests: [unique, not_null]
+
+  - name: dim_transaction_type
+    columns:
+      - name: transaction_type_key
+        data_tests: [unique, not_null]
+      - name: transaction_type
+        data_tests: [unique, not_null]
+
+  - name: dim_account
+    config:
+      tags: [pii]
+    columns:
+      - name: account_key
+        data_tests: [unique, not_null]
+      - name: account_number_masked
+        data_tests: [not_null]
+      - name: account_id
+        data_tests: [unique, not_null]
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+
+  - name: fct_transactions
+    config:
+      tags: [pii]
+    columns:
+      - name: transaction_key
+        data_tests: [unique, not_null]
+      - name: transaction_id
+        data_tests: [unique, not_null]
+      - name: account_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_key
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: transaction_type_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_transaction_type')
+                field: transaction_type_key
+
+unit_tests:
+  - name: facts_take_the_customer_version_of_their_time
+    description: A transaction at the instant of a change belongs to the new version.
+    model: fct_transactions
+    given:
+      - input: ref('stg_transactions')
+        rows:
+          - {transaction_id: 1, account_id: 7, transaction_date: "2026-01-02 00:00:00+00", posting_date: "2026-01-02"}
+          - {transaction_id: 2, account_id: 7, transaction_date: "2026-01-03 00:00:00+00", posting_date: "2026-01-03"}
+          - {transaction_id: 3, account_id: 7, transaction_date: "2026-01-04 00:00:00+00", posting_date: "2026-01-04"}
+      - input: ref('dim_account')
+        rows:
+          - {account_key: acc, account_id: 7, customer_id: 1}
+      - input: ref('dim_customer')
+        rows:
+          - {customer_key: old, customer_id: 1, effective_start_date: "2026-01-01 00:00:00+00", effective_end_date: "2026-01-03 00:00:00+00"}
+          - {customer_key: new, customer_id: 1, effective_start_date: "2026-01-03 00:00:00+00"}
+      - input: ref('dim_date')
+        rows:
+          - {date_key: 20260102, date_actual: "2026-01-02"}
+          - {date_key: 20260103, date_actual: "2026-01-03"}
+          - {date_key: 20260104, date_actual: "2026-01-04"}
+    expect:
+      rows:
+        - {transaction_id: 1, account_key: acc, customer_key: old, date_key: 20260102}
+        - {transaction_id: 2, account_key: acc, customer_key: new, date_key: 20260103}
+        - {transaction_id: 3, account_key: acc, customer_key: new, date_key: 20260104}

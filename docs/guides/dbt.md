@@ -6,6 +6,7 @@ make warehouse-init                # existing warehouse volume only: creates the
 make dbt ARGS="debug --connection"
 make dbt                           # build: views, then their tests
 make dbt ARGS="run --select staging"
+make dbt ARGS=seed                 # before any `run` that includes the marts on a new warehouse
 ```
 
 Needs `DW_TRANSFORMER_PASSWORD` in `.env` (see `.env.example`); run `make up` after adding it so the
@@ -14,12 +15,17 @@ foreign-key tests fail on rows whose parents are not loaded. They also fail when
 a parent but accepted its children (ADR-0009), so check `data/quarantine` too. Decisions:
 [ADR-0011](../adr/0011-dbt-staging.md).
 
+Use the marts only after a build that passed: a failed build skips downstream tables and leaves
+them older than the rest.
+
 | Path | Content |
 |---|---|
 | `dbt_project/models/staging/stg_*.sql` | one view in `gold` per staging table (soft deletes included) and the customer history |
 | `dbt_project/models/staging/schema.yml` | unique, not_null, relationships and accepted_values tests |
 | `dbt_project/models/intermediate/` | customer versions (SCD2) and their unit test |
 | `dbt_project/models/marts/dim_customer.sql` | the customer dimension table ([ADR-0012](../adr/0012-customer-history-scd2.md)) |
+| `dbt_project/models/marts/` (others) | `dim_account`, `dim_date`, `dim_transaction_type`, `fct_transactions` ([ADR-0013](../adr/0013-star-schema.md)) |
+| `dbt_project/seeds/holidays.csv` | fixed-date holidays for `dim_date` |
 | `dbt_project/tests/` | one current version, ranges, pseudonyms only, agreement with staging |
 
 The views repeat the staging columns without CDC bookkeeping; `source_committed_at` is exposed as

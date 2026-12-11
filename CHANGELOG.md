@@ -6,6 +6,7 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Account, date and transaction-type dimensions and `gold.fct_transactions` (Task 14), ADR-0013.
 - Customer SCD2 dimension `gold.dim_customer` and the append-only `staging.stg_customer_history`
   (Task 13), ADR-0012. Run `make warehouse-init`, then `make stage` again for loaded days.
 - dbt project with five staging views and their tests (Task 12), `make dbt`, ADR-0011. Needs the new

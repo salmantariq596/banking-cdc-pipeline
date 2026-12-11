@@ -54,7 +54,7 @@ infra/monitoring/         Prometheus config (Grafana dashboards later)
 fraud-detection-streams/  Kafka Streams fraud rules and PII masking (Java, built in Docker)
 connectors/               Kafka Connect / Debezium connector configs (JSON)
 sql/source/               SQL Server DDL, CDC enablement, stored procedures (ordered, idempotent)
-dbt_project/              dbt models and tests over the warehouse (staging views, customer dimension)
+dbt_project/              dbt models and tests over the warehouse (staging views, dimensions, transaction fact)
 sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
 src/banking_cdc/          Python package: config, generator, simulator, Spark jobs (bronze, silver, quality, warehouse), reconciliation
 tests/unit/               fast tests, no containers
