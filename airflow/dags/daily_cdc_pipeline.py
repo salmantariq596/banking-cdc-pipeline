@@ -29,6 +29,7 @@ with DAG(
     tags=["pipeline"],
 ) as dag:
     check_source = python_job("check_source", "monitoring.source")
+    mark_refresh = python_job("mark_refresh", "monitoring.refresh", "--date {{ ds }}")
     spark_cdc = spark_job("spark_cdc", "silver/cdc_processor.py", "--date {{ ds }}")
     # Fails, and so stops everything after it, when more than 10 % of a table is rejected.
     spark_dq = spark_job(
@@ -56,5 +57,5 @@ with DAG(
         "reconcile_layer4", "reconciliation.layers_cli", "--layer 4 --date {{ ds }}"
     )
 
-    check_source >> spark_cdc >> spark_dq >> spark_load >> dbt_staging
+    check_source >> mark_refresh >> spark_cdc >> spark_dq >> spark_load >> dbt_staging
     dbt_staging >> dbt_dims >> dbt_facts >> dbt_test >> [layer1, layer2, layer3, layer4]

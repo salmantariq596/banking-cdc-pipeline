@@ -6,6 +6,7 @@ import argparse
 import csv
 import logging
 import os
+import tempfile
 from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
@@ -30,12 +31,14 @@ def write_report(rows: Iterable[Sequence[Any]], folder: Path, day: date) -> Path
     """One file per run date; a rerun replaces it."""
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"fraud_{day.isoformat()}.csv"
-    partial = target.with_suffix(".csv.part")
-    with partial.open("w", encoding="utf-8", newline="") as handle:
+    # a private file per call, so two writers never share one
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", newline="", dir=folder, suffix=".part", delete=False
+    ) as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(COLUMNS)
         writer.writerows(rows)
-    partial.replace(target)  # the published file is never half written
+    Path(handle.name).replace(target)  # the published file is never half written
     return target
 
 

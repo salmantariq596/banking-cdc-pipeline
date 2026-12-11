@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import psycopg
@@ -19,16 +19,24 @@ from banking_cdc.logging_setup import configure_logging
 LOG = logging.getLogger(__name__)
 LAYERS = ("layer2", "layer3", "layer4")
 # The latest full-day run of each layer for the date; a partial (--until) run does not count.
+# ``refresh_start`` is recorded by the daily pipeline before it changes the warehouse.
 QUERY = (
-    "SELECT DISTINCT ON (run_type) run_type, status FROM reconciliation.rec_runs "
+    "SELECT DISTINCT ON (run_type) run_type, status, end_time FROM reconciliation.rec_runs "
     "WHERE check_date = %s AND window_end IS NULL AND run_type = ANY(%s) "
     "ORDER BY run_type, end_time DESC"
 )
+NEVER = datetime.min.replace(tzinfo=UTC)
 
 
-def missing(latest: dict[str, str]) -> list[str]:
-    """The layers whose latest full-day run for the date is absent or did not pass."""
-    return [layer for layer in LAYERS if latest.get(layer) != "PASS"]
+def missing(latest: dict[str, tuple[str, datetime]]) -> list[str]:
+    """Layers with no passing full-day run, or one older than the latest refresh of the date."""
+    refreshed = latest.get("refresh_start", ("", NEVER))[1]
+    bad = []
+    for layer in LAYERS:
+        status, ended = latest.get(layer, ("", NEVER))
+        if status != "PASS" or ended <= refreshed:
+            bad.append(layer)
+    return bad
 
 
 def main() -> None:
@@ -44,10 +52,11 @@ def main() -> None:
         user="dw_transformer",
         password=required("DW_TRANSFORMER_PASSWORD"),
     ) as warehouse:
-        rows = warehouse.execute(QUERY, (args.date, list(LAYERS))).fetchall()
-    not_ready = missing(dict(rows))
+        kinds = [*LAYERS, "refresh_start"]
+        rows = warehouse.execute(QUERY, (args.date, kinds)).fetchall()
+    not_ready = missing({kind: (status, ended) for kind, status, ended in rows})
     for layer in not_ready:
-        LOG.error("%s has no passing full-day run for %s", layer, args.date)
+        LOG.error("%s has not passed since the last refresh of %s", layer, args.date)
     raise SystemExit(1 if not_ready else 0)
 
 

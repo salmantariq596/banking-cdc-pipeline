@@ -71,8 +71,16 @@ def test_report_has_a_header_and_is_replaced_on_rerun(tmp_path: Path) -> None:
     ]
 
 
-def test_a_date_is_ready_only_when_every_layer_passed() -> None:
+def test_a_date_is_ready_only_when_every_layer_passed_after_the_refresh() -> None:
+    from datetime import UTC, datetime, timedelta
+
     from banking_cdc.monitoring import ready
 
-    assert ready.missing({"layer2": "PASS", "layer3": "PASS", "layer4": "PASS"}) == []
-    assert ready.missing({"layer2": "PASS", "layer3": "FAIL"}) == ["layer3", "layer4"]
+    t0 = datetime(2026, 12, 7, tzinfo=UTC)
+    good = {layer: ("PASS", t0 + timedelta(hours=2)) for layer in ready.LAYERS}
+    assert ready.missing(good) == []
+    assert ready.missing({}) == list(ready.LAYERS)
+    assert ready.missing({**good, "layer3": ("FAIL", t0)}) == ["layer3"]
+    # a refresh that started after the passing runs makes them stale
+    stale = {**good, "refresh_start": ("INCOMPLETE", t0 + timedelta(hours=3))}
+    assert ready.missing(stale) == list(ready.LAYERS)
