@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS reconciliation.rec_runs (
     end_time   TIMESTAMPTZ NOT NULL,
     status     TEXT        NOT NULL CHECK (status IN ('PASS', 'FAIL', 'INCOMPLETE'))
 );
+-- NULL = the whole day was checked; set = a partial run (--until) that stopped at this time.
+ALTER TABLE reconciliation.rec_runs ADD COLUMN IF NOT EXISTS window_end TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS reconciliation.rec_results (
     result_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -69,10 +71,12 @@ SELECT DISTINCT ON (s.layer, s.table_name, s.check_date)
     s.layer, s.table_name, s.check_date, s.status, s.diff_pct, r.run_id, r.end_time
 FROM reconciliation.rec_results AS s
 INNER JOIN reconciliation.rec_runs AS r ON r.run_id = s.run_id
+WHERE r.window_end IS NULL  -- a partial run never replaces the full-day result
 ORDER BY s.layer, s.table_name, s.check_date, r.end_time DESC;
 
 CREATE OR REPLACE VIEW reconciliation.vw_rec_history AS
-SELECT r.end_time, s.layer, s.table_name, s.check_date, s.status, s.diff_pct, r.run_id
+SELECT r.end_time, s.layer, s.table_name, s.check_date, s.status, s.diff_pct, r.run_id,
+       r.window_end
 FROM reconciliation.rec_results AS s
 INNER JOIN reconciliation.rec_runs AS r ON r.run_id = s.run_id
 WHERE r.end_time >= now() - INTERVAL '30 days';

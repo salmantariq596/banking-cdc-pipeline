@@ -249,6 +249,14 @@ def test_a_run_records_results_and_one_exception_per_failure() -> None:
         "reconciliation.rec_exceptions",
     ]
     assert connection.calls[-1][1][2] == "CRITICAL"
+    assert connection.calls[0][1][-1] is None  # a full-day run has no window end
+
+
+def test_a_partial_run_records_where_it_stopped() -> None:
+    connection = Recorder()
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    record_run(connection, UUID(int=2), "layer1", DAY, now, now, [check(PASS)], now)
+    assert connection.calls[0][1][-1] == now
 
 
 def test_bronze_reads_only_committed_files(tmp_path: Path) -> None:

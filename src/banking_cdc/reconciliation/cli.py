@@ -221,7 +221,16 @@ def main() -> None:
                     result.mismatched_count,
                     result.duplicate_count,
                 )
-            record_run(warehouse, uuid4(), "layer1", args.date, started, datetime.now(UTC), checks)
+            record_run(
+                warehouse,
+                uuid4(),
+                "layer1",
+                args.date,
+                started,
+                datetime.now(UTC),
+                checks,
+                args.until,
+            )
     finally:
         consumer.close()
         source.close()

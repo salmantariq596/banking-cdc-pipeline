@@ -20,16 +20,19 @@ def record_run(
     started: datetime,
     ended: datetime,
     checks: Sequence[Check],
+    window_end: datetime | None = None,
 ) -> str:
     """Insert the run, one result per check and one exception per check that did not pass.
 
-    The caller owns the transaction, so a run is recorded whole or not at all.
+    ``window_end`` is set only for a partial-day run (``--until``); such a run never stands in
+    for the full-day result. The caller owns the transaction, so a run is recorded whole or not
+    at all.
     """
     outcome = overall(checks)
     connection.execute(
         "INSERT INTO reconciliation.rec_runs (run_id, run_type, check_date, start_time, "
-        "end_time, status) VALUES (%s, %s, %s, %s, %s, %s)",
-        (run_id, run_type, check_date, started, ended, outcome),
+        "end_time, status, window_end) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (run_id, run_type, check_date, started, ended, outcome, window_end),
     )
     results = [(run_id, c.layer, c.name, c.check_date, c.status, c.diff_pct) for c in checks]
     exceptions = [
