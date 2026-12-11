@@ -18,7 +18,7 @@ WORKERS ?= 8
 
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
-        connector-deploy connector-status bronze stage dbt warehouse-init test-pii test-warehouse reconcile reconcile-l1 \
+        connector-deploy connector-status bronze stage dbt warehouse-init test-pii test-warehouse airflow reconcile reconcile-l1 \
         fraud fraud-alerts masking silver quality test-spark
 
 help: ## List available commands
@@ -34,12 +34,12 @@ setup: ## Create .venv, install the package with dev tools, install pre-commit h
 	echo "Ready. Next: cp .env.example .env (then edit), make up, make db-init"
 
 lint: ## Ruff lint + format check
-	$(VENV_BIN)/ruff check src tests .github/actions
-	$(VENV_BIN)/ruff format --check src tests .github/actions
+	$(VENV_BIN)/ruff check src tests airflow .github/actions
+	$(VENV_BIN)/ruff format --check src tests airflow .github/actions
 
 format: ## Auto-format Python code
-	$(VENV_BIN)/ruff format src tests .github/actions
-	$(VENV_BIN)/ruff check --fix src tests .github/actions
+	$(VENV_BIN)/ruff format src tests airflow .github/actions
+	$(VENV_BIN)/ruff check --fix src tests airflow .github/actions
 
 typecheck: ## mypy --strict on src/
 	$(VENV_BIN)/mypy
@@ -147,6 +147,9 @@ test-warehouse: ## dbt build and grant checks on a throwaway PostgreSQL (needs D
 
 test-pii: env-check ## Check role grants and PII access logging (needs a built warehouse)
 	$(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < tests/warehouse/pii_access.sql
+
+airflow: env-check ## Start Airflow on port AIRFLOW_PORT, default 8080 (run `make warehouse-init` first)
+	$(COMPOSE) --profile airflow up -d --build airflow
 
 reconcile: ## Layers 2-4: make reconcile LAYER=2 DATE=YYYY-MM-DD
 	test -n "$(LAYER)" && test -n "$(DATE)" || { echo "Usage: make reconcile LAYER=2|3|4 DATE=YYYY-MM-DD"; exit 1; }

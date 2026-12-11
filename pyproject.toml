@@ -49,7 +49,7 @@ where = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests"]
+src = ["src", "tests", "airflow/dags"]
 
 [tool.ruff.lint]
 select = [
@@ -97,7 +97,7 @@ markers = ["integration: needs the docker stack (make up && make db-init)"]
 [tool.coverage.run]
 source = ["banking_cdc"]
 branch = true
-omit = ["*/cli.py", "*/sqlserver.py", "*/bronze/ingest.py", "*/silver/cdc_processor.py", "*/quality/data_quality.py", "*/warehouse/load_staging.py"]  # run only in Spark
+omit = ["*/cli.py", "*/sqlserver.py", "*/fraud/report.py", "*/monitoring/collect.py", "*/monitoring/source.py", "*/bronze/ingest.py", "*/silver/cdc_processor.py", "*/quality/data_quality.py", "*/warehouse/load_staging.py"]  # run only in Spark
 
 [tool.coverage.report]
 fail_under = 80

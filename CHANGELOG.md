@@ -6,6 +6,9 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Airflow orchestration (Tasks 21-24): daily pipeline, 5-minute monitoring, intraday reconciliation
+  and batch fraud DAGs, `gold.fct_fraud_analysis`, `gold.account_risk_scores`, `make airflow`,
+  ADR-0017. Needs `AIRFLOW_DB_PASSWORD` in `.env`, then `make up` and `make warehouse-init`.
 - Reconciliation layers 2-4 (`make reconcile`), one audit trail for all layers and Slack or email
   alerts (Tasks 17, 18, 20), ADR-0016. Run `make setup` and `make warehouse-init`.
 - Balance proof `gold.rec_balance_proof` (Task 19).

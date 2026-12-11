@@ -262,3 +262,7 @@ def main() -> None:
         failed = True
     alert(checks, env, handlers_from_env(env))
     raise SystemExit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

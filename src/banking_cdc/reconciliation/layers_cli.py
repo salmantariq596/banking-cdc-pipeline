@@ -90,9 +90,9 @@ def kafka_offsets(consumer: Any, topic: str, start: datetime, end: datetime) -> 
 
 
 def run_layer2(
-    consumer: Any, run_id: UUID, day: date, data: Path
+    consumer: Any, run_id: UUID, day: date, data: Path, until: datetime | None = None
 ) -> tuple[list[Check], list[tuple[Any, ...]]]:
-    start, end = window(day)
+    start, end = window(day, until)
     now = datetime.now(UTC)  # only to judge whether the window can be proven at all
     complete = end <= now and start >= now - TOPIC_RETENTION
     checks: list[Check] = []
@@ -232,7 +232,7 @@ def collect(
             }
         )
         try:
-            return run_layer2(consumer, run_id, day, data)
+            return run_layer2(consumer, run_id, day, data, until)
         finally:
             consumer.close()
     # dbt's login can read staging and gold; recon_writer can only insert results.
@@ -247,14 +247,25 @@ def main() -> None:
     parser.add_argument("--layer", type=int, choices=(2, 3, 4), required=True)
     parser.add_argument("--date", type=date.fromisoformat, required=True, help="UTC date")
     parser.add_argument("--data", type=Path, default=Path("data"), help="lake root folder")
+    parser.add_argument(
+        "--until", type=datetime.fromisoformat, help="layer 2 only: stop at this UTC instant"
+    )
     args = parser.parse_args()
+    if args.until is not None and args.layer != 2:
+        parser.error("--until applies to layer 2 only")
+    try:
+        start, end = window(args.date, args.until)
+    except ValueError as error:
+        parser.error(str(error))
+    # Only a window shorter than the day is partial; --until at midnight is the full day.
+    window_end = end if end < start + timedelta(days=1) else None
 
     load_env_file(Path(".env"))
     configure_logging()
     run_id, started = uuid4(), datetime.now(UTC)
     insert = {2: LAYER2_INSERT, 3: LAYER3_INSERT}.get(args.layer, "")
     try:
-        checks, rows = collect(args.layer, run_id, args.date, args.data)
+        checks, rows = collect(args.layer, run_id, args.date, args.data, args.until)
         checks.append(collected(args.layer, args.date))
     except Exception as error:  # whatever broke, the audit must not keep showing the last PASS
         LOG.error("layer%d could not be checked: %s", args.layer, type(error).__name__)
@@ -262,7 +273,14 @@ def main() -> None:
 
     with _connect("recon_writer", "RECON_WRITER_PASSWORD") as warehouse:
         outcome = record_run(
-            warehouse, run_id, f"layer{args.layer}", args.date, started, datetime.now(UTC), checks
+            warehouse,
+            run_id,
+            f"layer{args.layer}",
+            args.date,
+            started,
+            datetime.now(UTC),
+            checks,
+            window_end,
         )
         if rows:
             warehouse.cursor().executemany(insert, rows)
@@ -270,3 +288,7 @@ def main() -> None:
         LOG.info("layer%d %s %s diff=%s%%", check.layer, check.name, check.status, check.diff_pct)
     alert(checks, os.environ, handlers_from_env(os.environ))
     raise SystemExit(0 if outcome == PASS else 1)
+
+
+if __name__ == "__main__":
+    main()

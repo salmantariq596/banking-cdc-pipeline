@@ -255,7 +255,8 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 
 ### Phase 7: Orchestration with Airflow
 
-- [ ] 21. Airflow Setup and Custom Operators
+- [x] 21. Airflow Setup and Custom Operators
+  - **Status:** done as amended by ADR-0017 (one LocalExecutor container, env vars instead of connections, BashOperator jobs instead of custom operators). Verified: image builds, container healthy, 4 DAGs import with no errors, DAGs run via `airflow dags test`.
   - Add Airflow to Docker Compose: webserver, scheduler, worker, metadata DB (PostgreSQL), Redis (CeleryExecutor)
   - Create `airflow/airflow.cfg` with configs: executor = CeleryExecutor, load_examples = False, dags_folder = /opt/airflow/dags
   - Initialize Airflow: `airflow db init`, create admin user, start services
@@ -266,7 +267,8 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - **Verification**: Access Airflow UI at http://localhost:8080, verify connections test successfully, create example DAG using custom operators - DAG appears in UI, manual trigger runs successfully, check XCom for operator outputs
   - _Requirements: 21.1, 21.2, 21.5_
 
-- [ ] 22. Daily CDC Pipeline DAG
+- [x] 22. Daily CDC Pipeline DAG
+  - **Status:** done as amended by ADR-0017 (no SLA in Airflow 3, `dagrun_timeout` instead; quality job is the 90% gate). Verified: full run for 2026-12-07 succeeded (Silver, quality, staging, dbt, tests, layers 4-2) in about 42 minutes on this laptop, longer than the 30-minute target; most of it is dbt. Failure alert path not exercised.
   - Create DAG: `dags/daily_cdc_pipeline.py` with schedule_interval = "@daily", start_date = days_ago(1)
   - Define tasks: **check_source** (SQLServerOperator: validate source availability), **spark_cdc** (SparkSubmitOperator: cdc_processor.py), **spark_dq** (data_quality.py), **spark_load** (silver_to_warehouse.py), **dbt_staging** (DbtOperator: run --models staging), **dbt_dims** (run --models dim_*), **dbt_facts** (run --models fct_*), **dbt_test** (dbt test), **reconciliation** (reconciliation_operator)
   - Set dependencies: `check_source >> spark_cdc >> spark_dq >> spark_load >> dbt_staging >> [dbt_dims, dbt_facts] >> dbt_test >> reconciliation`
@@ -276,7 +278,8 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - **Verification**: DAG visible in UI with correct dependency graph, manual trigger - all tasks complete (green) in <30 minutes, check logs for each task, verify XCom passes data between tasks, trigger with injected failure - SLA alert sent
   - _Requirements: 6.5, 19.5, 21.4_
 
-- [ ] 23. Monitoring and Alerting DAG
+- [x] 23. Monitoring and Alerting DAG
+  - **Status:** done as amended by ADR-0017. Verified: DAG succeeds against the live stack and records connector state; with the connector paused the run fails with a PAUSED error, and after resume it passes. Lag read verified with a scratch consumer group (lag 5); the fraud and masking groups have no offsets, so `kafka_metrics` is empty until they run. Grafana dashboard is Task 28.
   - Create DAG: `dags/monitoring_pipeline.py` with schedule_interval = "*/5 * * * *" (every 5 minutes)
   - Define tasks: **check_kafka_lag** (PythonOperator: kafka-python consumer.lag()), **check_debezium_status** (HttpOperator: GET /connectors/banking-sqlserver-connector/status), **reconciliation_layer1** (PythonOperator: layer1_source_cdc.py), **reconciliation_layer2** (layer2_cdc_landing.py)
   - Implement metric logging: insert to `monitoring.kafka_metrics` (topic, partition, lag, timestamp), `monitoring.connector_status` (connector_name, status, timestamp)
@@ -286,7 +289,8 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - **Verification**: DAG runs every 5 minutes, verify metrics logged to monitoring tables, manually stop Debezium connector - alert triggered within 5 minutes, restart connector - alert resolved, check Grafana dashboard shows real-time lag metrics
   - _Requirements: 9.4, 10.4, 20.1, 20.2, 20.3, 20.4, 20.6, 20.7_
 
-- [ ] 24. Fraud Batch Analysis DAG
+- [x] 24. Fraud Batch Analysis DAG
+  - **Status:** done as amended by ADR-0017 (SQL patterns in dbt, no GraphFrames, `account_risk_scores` view instead of updating `dim_account`). Verified: DAG ran for 2026-12-07, `fct_fraud_analysis` populated, CSV written to `data/reports`, circular-transfer dbt unit test passes.
   - Create DAG: `dags/fraud_batch_analysis.py` with schedule_interval = "0 2 * * *" (daily at 2 AM)
   - Create PySpark job: `fraud_batch_analysis.py` with complex pattern detection
   - Implement fraud patterns: **Multi-day velocity** (account with >50 transactions across 7 days), **Peer analysis** (account behavior deviates >5 stddev from peer group), **Circular transfers** (graph analysis to detect A→B→C→A cycles), **Timing anomalies** (transactions at unusual hours for customer profile)

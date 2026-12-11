@@ -58,6 +58,27 @@ models:
   - name: fct_transactions_masked
     description: fct_transactions with the caller-supplied reference and description hidden.
 
+  - name: fct_fraud_analysis
+    description: Accounts with at least one batch fraud pattern on a run date.
+    columns:
+      - name: account_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_key
+      - name: risk_score
+        data_tests: [not_null]
+      - name: confidence_level
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [LOW, MEDIUM, HIGH]
+
+  - name: account_risk_scores
+    description: The latest score per account.
+
   - name: fct_transactions
     config:
       tags: [pii]
@@ -115,6 +136,59 @@ models:
                 field: date_key
 
 unit_tests:
+  - name: fraud_finds_a_circular_transfer
+    description: >-
+      Accounts a, b and c pass money round in order. Account d only receives, and e returns money to
+      its sender without a third account.
+    model: fct_fraud_analysis
+    overrides:
+      macros:
+        is_incremental: false
+      vars:
+        as_of_date: "2026-01-10"
+    given:
+      - input: ref('fct_transactions')
+        rows: []
+      - input: ref('dim_account')
+        rows: []
+      - input: ref('stg_transfers')
+        rows:
+          - {source_account_id: 1, target_account_id: 2, completed_at: "2026-01-02 10:00:00+00", status: COMPLETED, is_deleted: false}
+          - {source_account_id: 2, target_account_id: 3, completed_at: "2026-01-03 10:00:00+00", status: COMPLETED, is_deleted: false}
+          - {source_account_id: 3, target_account_id: 1, completed_at: "2026-01-04 10:00:00+00", status: COMPLETED, is_deleted: false}
+          - {source_account_id: 3, target_account_id: 4, completed_at: "2026-01-05 10:00:00+00", status: COMPLETED, is_deleted: false}
+          - {source_account_id: 5, target_account_id: 1, completed_at: "2026-01-06 10:00:00+00", status: COMPLETED, is_deleted: false}
+          - {source_account_id: 1, target_account_id: 5, completed_at: "2026-01-07 10:00:00+00", status: COMPLETED, is_deleted: false}
+    expect:
+      rows:
+        - {account_key: c4ca4238a0b923820dcc509a6f75849b, detected_patterns: circular_transfers, risk_score: 50, confidence_level: LOW}
+        - {account_key: c81e728d9d4c2f636f067f89cc14862c, detected_patterns: circular_transfers, risk_score: 50, confidence_level: LOW}
+        - {account_key: eccbc87e4b5ce2fe28308fd9f2a7baf3, detected_patterns: circular_transfers, risk_score: 50, confidence_level: LOW}
+
+  - name: fraud_scores_velocity_dormancy_and_night_activity
+    model: fct_fraud_analysis
+    overrides:
+      macros:
+        is_incremental: false
+      vars:
+        as_of_date: "2026-06-30"
+        velocity_7d: 2
+    given:
+      - input: ref('fct_transactions')
+        rows:
+          - {account_key: a, posting_date: "2026-01-05", transaction_date: "2026-01-05 12:00:00+00", amount: 5, is_deleted: false}
+          - {account_key: a, posting_date: "2026-06-28", transaction_date: "2026-06-28 12:00:00+00", amount: 5, is_deleted: false}
+          - {account_key: a, posting_date: "2026-06-29", transaction_date: "2026-06-29 12:00:00+00", amount: 5, is_deleted: false}
+          - {account_key: a, posting_date: "2026-06-30", transaction_date: "2026-06-30 12:00:00+00", amount: 5, is_deleted: false}
+          - {account_key: b, posting_date: "2026-06-30", transaction_date: "2026-06-30 02:00:00+00", amount: 5, is_deleted: false}
+      - input: ref('dim_account')
+        rows: []
+      - input: ref('stg_transfers')
+        rows: []
+    expect:
+      rows:
+        - {account_key: a, detected_patterns: "dormant_reactivation,multi_day_velocity", risk_score: 45, confidence_level: MEDIUM}
+
   - name: daily_balances_carry_forward
     description: >-
       Account a has history before the window, a quiet day and a deleted row. Account b opens on
