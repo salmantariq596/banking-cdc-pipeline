@@ -42,6 +42,11 @@ def missing(latest: dict[str, tuple[str, datetime]]) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", type=date.fromisoformat, required=True)
+    parser.add_argument(
+        "--stamp-file",
+        type=Path,
+        help="first call: store the latest refresh marker here; later call: it must be unchanged",
+    )
     args = parser.parse_args()
     load_env_file(Path(".env"))
     configure_logging()
@@ -54,7 +59,15 @@ def main() -> None:
     ) as warehouse:
         kinds = [*LAYERS, "refresh_start"]
         rows = warehouse.execute(QUERY, (args.date, kinds)).fetchall()
-    not_ready = missing({kind: (status, ended) for kind, status, ended in rows})
+    latest = {kind: (status, ended) for kind, status, ended in rows}
+    not_ready = missing(latest)
+    if args.stamp_file is not None and not not_ready:
+        stamp = latest.get("refresh_start", ("", NEVER))[1].isoformat()
+        if not args.stamp_file.exists():
+            args.stamp_file.write_text(stamp, encoding="utf-8")
+        elif args.stamp_file.read_text(encoding="utf-8") != stamp:
+            LOG.error("the date was refreshed again while it was being scored")
+            raise SystemExit(1)
     for layer in not_ready:
         LOG.error("%s has not passed since the last refresh of %s", layer, args.date)
     raise SystemExit(1 if not_ready else 0)
