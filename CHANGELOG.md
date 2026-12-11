@@ -6,6 +6,7 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Architecture, setup, runbook and developer docs; README status updated (Task 30, pending verification).
 - Indexes on `gold.fct_transactions` (Task 26, partial), ADR-0020. Run `make dbt` to rebuild it.
 - Grafana with three dashboards and Prometheus alert rules (Task 28, partial), ADR-0019. Needs
   `GRAFANA_DB_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` in `.env`, then `make up` and `make warehouse-init`.

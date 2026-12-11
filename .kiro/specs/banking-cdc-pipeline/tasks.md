@@ -357,6 +357,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 ### Phase 9: Testing and Documentation
 
 - [ ] 29. Comprehensive Testing Suite
+  - **Status:** partly met by earlier tasks: 169 unit tests with 92% coverage (Python), Java tests in CI, `make test-warehouse` (119 dbt steps, PII grants, tamper checks) and `make test-spark`, all run by CI (`ci-gate`). Not built: Great Expectations suites (dbt tests and the quality job cover the same ground), the end-to-end, schema-evolution, failure-recovery and 10k TPS performance tests, sqlfluff. Left open.
   - Create unit tests: `tests/unit/test_cdc_processor.py` (pytest: test CDC op handling, schema parsing), `tests/unit/test_fraud_rules.py` (JUnit: test velocity/anomaly detection logic), `tests/unit/test_dbt_macros.sql` (dbt test: test PII masking, SCD2 logic)
   - Create integration tests: `tests/integration/test_e2e_cdc_flow.py` (insert in SQL Server → verify in data warehouse within 5 minutes), `tests/integration/test_schema_evolution.py` (add column → verify end-to-end), `tests/integration/test_failure_recovery.py` (kill Kafka → verify recovery from checkpoint)
   - Create performance tests: `tests/performance/test_throughput.py` (Locust or custom: generate 10k TPS, measure end-to-end latency), `tests/performance/benchmark_queries.sql` (measure warehouse query performance)
@@ -367,6 +368,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 22.7_
 
 - [ ] 30. Documentation and Runbooks
+  - **Status:** implemented, pending verification: `docs/architecture.md`, `setup-guide.md`, `runbook.md`, `developer-guide.md` and an updated README exist. Nobody has followed the setup guide on a clean machine, and the schema change and restore procedures in the runbook were not exercised.
   - Create `docs/architecture.md`: system overview diagram, component descriptions, design decisions (why Debezium, why medallion architecture, why lambda pattern), data flow diagrams (source → warehouse), technology justification
   - Create `docs/setup-guide.md`: prerequisites (Docker, 16GB RAM, 50GB disk), step-by-step installation (clone repo, create .env, make up, verify services), configuration (how to customize TPS, change retention, scale workers), troubleshooting (common errors: port conflicts, out of memory, Kafka startup delays)
   - Create `docs/runbook.md`: operations (how to restart services, how to scale Spark, how to add Kafka partitions), monitoring playbook (what to watch, alert response procedures), incident response (CDC lag incident, reconciliation failure, fraud detection down), schema change procedure (step-by-step with rollback plan), disaster recovery (backup strategy, recovery time objectives)

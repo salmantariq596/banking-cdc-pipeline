@@ -35,18 +35,22 @@ flowchart LR
 
 | Layer | Technology | Status |
 |---|---|---|
-| Source system | SQL Server 2022, stored procedures, native CDC | ✅ Implemented (Task 2) |
-| Data generator & simulator | Python 3.12, Faker, seeded and resumable | ✅ Implemented (Task 3) |
-| Local platform | Docker Compose, KRaft Kafka 4 (Confluent 8.4.1), Schema Registry, Debezium 3.7.1 | ✅ Implemented (Task 1) |
-| CDC connector | Debezium SQL Server connector, Avro, sub-second latency | ✅ Implemented (Task 4) |
-| Bronze | PySpark Structured Streaming, partitioned Parquet, PII masked | ✅ Implemented (Task 5) |
-| Silver | PySpark | ⏳ Tasks 9-11 |
-| Warehouse | PostgreSQL 17, dbt Core | ⏳ Tasks 12-16 |
-| Reconciliation | Python + SQL, audit tables | 🟡 Layer 1 (Task 6); layers 2-4 in Tasks 17-20 |
-| Fraud detection | Kafka Streams (Java 21), Spark | 🟡 Real-time rules (Task 7); batch in Task 24 |
-| Orchestration & monitoring | Airflow, Prometheus, Grafana | ⏳ Tasks 21-23, 28 |
+| Source system | SQL Server 2022, stored procedures, native CDC | Done (Task 2) |
+| Data generator and simulator | Python 3.12, Faker, seeded and resumable | Done (Task 3) |
+| Local platform | Docker Compose, KRaft Kafka, Schema Registry, Debezium | Done (Task 1) |
+| CDC connector | Debezium SQL Server connector, Avro | Done (Task 4) |
+| Bronze, Silver, quality | PySpark: raw CDC, typed Silver, Clean and Quarantine | Done (Tasks 5, 9, 10) |
+| Warehouse | PostgreSQL 17, dbt: SCD2 customers, facts, daily balances, masked views | Done (Tasks 11-16) |
+| Reconciliation | Four layers, audit trail, Slack and email alerts | Done (Tasks 6, 17-20) |
+| Fraud detection | Kafka Streams rules (real time), dbt batch patterns | Done (Tasks 7, 24) |
+| Orchestration | Airflow: daily pipeline, monitoring, intraday reconciliation, batch fraud | Done (Tasks 21-23) |
+| Observability | Prometheus, Grafana (3 dashboards) | Partial (Task 28) |
+| Cloud reference | Terraform for AWS, validated not applied | Done as reference (Task 27) |
+| Schema evolution, compaction, benchmarks | | Not built (Tasks 25, 26 partly) |
 
-Full plan: [.kiro/specs/banking-cdc-pipeline/tasks.md](.kiro/specs/banking-cdc-pipeline/tasks.md).
+Several tasks still wait on the verification listed in the task file. Status per task, with what
+was and was not verified: [.kiro/specs/banking-cdc-pipeline/tasks.md](.kiro/specs/banking-cdc-pipeline/tasks.md).
+Architecture: [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
 
@@ -61,7 +65,14 @@ make db-init                  # schema, procedures, CDC, least-privilege logins
 make seed                     # 10k customers, 20k accounts, 90 days of history
 make connector-deploy         # Debezium snapshot + streaming into Kafka (docs/guides/cdc-connector.md)
 make simulate TPS=100 DURATION=60
+make bronze ARGS=--once       # Kafka to Bronze
+make silver DATE=2026-12-07 && make quality DATE=2026-12-07 && make stage DATE=2026-12-07
+make dbt                      # build and test the warehouse models
+make reconcile LAYER=2 DATE=2026-12-07
 ```
+
+Full guide with troubleshooting: [docs/setup-guide.md](docs/setup-guide.md). Operations:
+[docs/runbook.md](docs/runbook.md). Contributing: [docs/developer-guide.md](docs/developer-guide.md).
 
 No Docker? `banking-seed --dry-run` and `banking-simulate --dry-run` run the same logic against an
 in-memory bank that enforces the same rules as the stored procedures.
@@ -73,7 +84,8 @@ in-memory bank that enforces the same rules as the stored procedures.
 | Schema Registry | http://localhost:8081 |
 | Kafka Connect | http://localhost:8083 |
 | PostgreSQL | `localhost:5432` (`banking_dw`) |
-| Prometheus (`make up-monitoring`) | http://localhost:9090 |
+| Prometheus and Grafana (`make up-monitoring`) | http://localhost:9090, http://localhost:3000 |
+| Airflow (`make airflow`) | http://localhost:8080 (`AIRFLOW_PORT`) |
 
 All ports bind to `127.0.0.1` only.
 
@@ -115,10 +127,14 @@ Engineering standards for humans and AI assistants: [AGENTS.md](AGENTS.md) and
 .github/            CI, AI review action, templates, CODEOWNERS, Dependabot
 .kiro/              specs (requirements, design, tasks) and AI steering
 docs/               ADRs, design review, guides, engineering standards
-infra/              Docker Compose stack, custom Kafka Connect image, Prometheus
+infra/              Docker Compose stack, custom images (Connect, Spark, dbt, Airflow), monitoring
+airflow/dags/       Airflow DAGs
+dbt_project/        dbt models and tests
+fraud-detection-streams/  Kafka Streams fraud rules and PII masking (Java)
+terraform/          AWS reference (validate-only)
 sql/                SQL Server source schema and PostgreSQL warehouse bootstrap
-src/banking_cdc/    Python package (generator, simulator; later Spark jobs and reconciliation)
-tests/              unit and integration tests
+src/banking_cdc/    Python package (generator, simulator, Spark jobs, reconciliation, monitoring)
+tests/              unit, integration, warehouse and Spark tests
 scripts/            database init and GitHub setup helpers
 ```
 
