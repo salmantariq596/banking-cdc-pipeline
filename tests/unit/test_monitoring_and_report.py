@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -84,3 +85,13 @@ def test_a_date_is_ready_only_when_every_layer_passed_after_the_refresh() -> Non
     # a refresh that started after the passing runs makes them stale
     stale = {**good, "refresh_start": ("INCOMPLETE", t0 + timedelta(hours=3))}
     assert ready.missing(stale) == list(ready.LAYERS)
+
+
+def test_a_failed_report_leaves_no_partial_file(tmp_path: Path) -> None:
+    def rows() -> Iterator[tuple[str, ...]]:
+        yield ("a", "1")
+        raise OSError("disk full")
+
+    with pytest.raises(OSError, match="disk full"):
+        write_report(rows(), tmp_path, date(2026, 12, 7))
+    assert list(tmp_path.iterdir()) == []

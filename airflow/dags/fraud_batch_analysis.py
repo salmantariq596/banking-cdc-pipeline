@@ -28,4 +28,6 @@ with DAG(
     report = python_job(
         "generate_fraud_report", "fraud.report", f"--date {{{{ ds }}}} --output {DATA}/reports"
     )
-    ready >> models >> report
+    # The date must still be ready after scoring: a refresh that began meanwhile voids the result.
+    still_ready = python_job("still_ready", "monitoring.ready", "--date {{ ds }}")
+    ready >> models >> still_ready >> report

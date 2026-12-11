@@ -68,16 +68,27 @@ def python_job(task_id: str, module: str, arguments: str = "", **kwargs: Any) ->
     )
 
 
+# A task that changes warehouse or lake data first records a refresh of the date. Fraud analysis
+# needs layers 2 to 4 to pass after the latest one, so rerunning any such task, alone or with
+# the rest, makes the date not ready until the checks pass again (banking_cdc.monitoring.ready).
+MARK = f"{PYTHON} -m banking_cdc.monitoring.refresh --date {{{{ ds }}}} && "
+
+
 def spark_job(task_id: str, script: str, arguments: str, **kwargs: Any) -> BashOperator:
     return BashOperator(
         task_id=task_id,
-        bash_command=f"{SPARK_SUBMIT} {SOURCE}/{script} {arguments}",
+        bash_command=f"{MARK}{SPARK_SUBMIT} {SOURCE}/{script} {arguments}",
         env={"PYSPARK_PYTHON": PYTHON, **os.environ},
         cwd="/tmp",  # noqa: S108 - inside the container
         **kwargs,
     )
 
 
-def dbt_job(task_id: str, command: str, **kwargs: Any) -> BashOperator:
+def dbt_job(task_id: str, command: str, mark: bool = False, **kwargs: Any) -> BashOperator:
     # one dbt invocation at a time: they would share the target directory
-    return BashOperator(task_id=task_id, bash_command=f"{DBT} {command}", cwd="/tmp", **kwargs)  # noqa: S108
+    return BashOperator(
+        task_id=task_id,
+        bash_command=f"{MARK if mark else ''}{DBT} {command}",
+        cwd="/tmp",  # noqa: S108
+        **kwargs,
+    )

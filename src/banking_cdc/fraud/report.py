@@ -32,13 +32,19 @@ def write_report(rows: Iterable[Sequence[Any]], folder: Path, day: date) -> Path
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"fraud_{day.isoformat()}.csv"
     # a private file per call, so two writers never share one
-    with tempfile.NamedTemporaryFile(
+    handle = tempfile.NamedTemporaryFile(  # noqa: SIM115 - closed below
         "w", encoding="utf-8", newline="", dir=folder, suffix=".part", delete=False
-    ) as handle:
-        writer = csv.writer(handle, lineterminator="\n")
-        writer.writerow(COLUMNS)
-        writer.writerows(rows)
-    Path(handle.name).replace(target)  # the published file is never half written
+    )
+    partial = Path(handle.name)
+    try:
+        with handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(COLUMNS)
+            writer.writerows(rows)
+        partial.replace(target)  # the published file is never half written
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
     return target
 
 
