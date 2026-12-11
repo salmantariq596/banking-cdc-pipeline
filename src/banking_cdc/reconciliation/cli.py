@@ -162,6 +162,8 @@ def main() -> None:
     )
     args = parser.parse_args()
     start, end = window(args.date, args.until)
+    # Only a window shorter than the day is partial; --until at the next midnight is the full day.
+    window_end = end if end < start + timedelta(days=1) else None
 
     load_env_file(Path(".env"))
     configure_logging()
@@ -229,7 +231,7 @@ def main() -> None:
                 started,
                 datetime.now(UTC),
                 checks,
-                args.until,
+                window_end,
             )
     finally:
         consumer.close()
