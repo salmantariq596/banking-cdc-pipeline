@@ -14,7 +14,7 @@ from common import DATA, DEFAULTS, START, alert_on_dag_failure, dbt_job, python_
 
 # The fraud models run in fraud_batch_analysis (02:00), after this DAG's 2-hour timeout, so the two
 # never run dbt together, and a fraud-model defect cannot stop the day's reconciliation.
-FRAUD = "fct_fraud_analysis account_risk_scores"
+FRAUD = "fct_fraud_analysis fraud_runs account_risk_scores"
 AS_OF = "--vars '{as_of_date: {{ ds }}}'"
 
 with DAG(
@@ -51,9 +51,10 @@ with DAG(
         "reconciliation.layers_cli",
         f"--layer 3 --date {{{{ ds }}}} --data {DATA}",
     )
+    layer1 = python_job("reconcile_layer1", "reconciliation.cli", "--date {{ ds }}")
     layer4 = python_job(
         "reconcile_layer4", "reconciliation.layers_cli", "--layer 4 --date {{ ds }}"
     )
 
     check_source >> spark_cdc >> spark_dq >> spark_load >> dbt_staging
-    dbt_staging >> dbt_dims >> dbt_facts >> dbt_test >> [layer2, layer3, layer4]
+    dbt_staging >> dbt_dims >> dbt_facts >> dbt_test >> [layer1, layer2, layer3, layer4]

@@ -30,10 +30,12 @@ def write_report(rows: Iterable[Sequence[Any]], folder: Path, day: date) -> Path
     """One file per run date; a rerun replaces it."""
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"fraud_{day.isoformat()}.csv"
-    with target.open("w", encoding="utf-8", newline="") as handle:
+    partial = target.with_suffix(".csv.part")
+    with partial.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(COLUMNS)
         writer.writerows(rows)
+    partial.replace(target)  # the published file is never half written
     return target
 
 

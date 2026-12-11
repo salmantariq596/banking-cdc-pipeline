@@ -41,7 +41,10 @@ def _send(text: str) -> None:
         "import os, sys\n"
         "from banking_cdc.reconciliation.rec_alerting import handlers_from_env\n"
         "for handler in handlers_from_env(os.environ):\n"
-        "    handler(sys.argv[1])\n"
+        "    try:\n"
+        "        handler(sys.argv[1])\n"
+        "    except Exception as error:\n"
+        "        print('alert channel failed:', type(error).__name__, file=sys.stderr)\n"
     )
     try:  # arguments are passed as a list; no shell is involved
         subprocess.run([PYTHON, "-c", send, text], check=True, timeout=60)  # noqa: S603

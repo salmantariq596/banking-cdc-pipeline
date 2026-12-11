@@ -43,11 +43,18 @@ def connector_state(status: Mapping[str, Any]) -> str:
     return next((state for state in states if state != "RUNNING"), "RUNNING")
 
 
-def problems(lags: Sequence[Lag], state: str, max_lag: int = MAX_LAG) -> list[str]:
+def problems(
+    lags: Sequence[Lag], state: str, max_lag: int = MAX_LAG, groups: Sequence[str] = ()
+) -> list[str]:
+    """What needs attention. A group in ``groups`` with no measurement at all is a problem."""
     found = [
         f"lag {item.lag} on {item.topic}[{item.partition}] for {item.group}"
         for item in lags
         if item.lag > max_lag
+    ]
+    measured = {item.group for item in lags}
+    found += [
+        f"group {group} has no committed offsets" for group in groups if group not in measured
     ]
     if state != "RUNNING":
         found.append(f"connector {CONNECTOR} is {state}")
@@ -56,7 +63,7 @@ def problems(lags: Sequence[Lag], state: str, max_lag: int = MAX_LAG) -> list[st
 
 def read_lag(bootstrap: str, groups: Sequence[str]) -> list[Lag]:
     """Committed offset against the end of the partition, for each group that has committed."""
-    from confluent_kafka import Consumer, ConsumerGroupTopicPartitions
+    from confluent_kafka import Consumer, ConsumerGroupTopicPartitions, TopicPartition
     from confluent_kafka.admin import AdminClient
 
     admin = AdminClient({"bootstrap.servers": bootstrap})
@@ -66,13 +73,18 @@ def read_lag(bootstrap: str, groups: Sequence[str]) -> list[Lag]:
         for group in groups:
             request = [ConsumerGroupTopicPartitions(group)]
             result = admin.list_consumer_group_offsets(request)[group].result(timeout=30)
-            for position in result.topic_partitions:
-                if position.offset < 0:
-                    continue
-                high = consumer.get_watermark_offsets(position, timeout=30)[1]
-                lags.append(
-                    Lag(group, position.topic, position.partition, max(high - position.offset, 0))
-                )
+            committed = {
+                (p.topic, p.partition): p.offset for p in result.topic_partitions if p.offset >= 0
+            }
+            for topic in sorted({topic for topic, _ in committed}):
+                # a partition the group never committed has everything still to read
+                partitions = consumer.list_topics(topic, timeout=30).topics[topic].partitions
+                for partition in sorted(partitions):
+                    low, high = consumer.get_watermark_offsets(
+                        TopicPartition(topic, partition), timeout=30
+                    )
+                    position = committed.get((topic, partition), low)
+                    lags.append(Lag(group, topic, partition, max(high - position, 0)))
     finally:
         consumer.close()
     return lags
@@ -119,7 +131,7 @@ def main() -> None:
         password=required("RECON_WRITER_PASSWORD"),
     ) as warehouse:
         store(warehouse, lags, state)
-    found = problems(lags, state)
+    found = problems(lags, state, groups=GROUPS)
     for problem in found:
         LOG.error("%s", problem)
     raise SystemExit(1 if found else 0)

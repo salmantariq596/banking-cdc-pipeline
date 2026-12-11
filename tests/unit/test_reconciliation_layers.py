@@ -367,3 +367,26 @@ def test_layer3_is_incomplete_for_a_date_nothing_processed(tmp_path: Path) -> No
     checks, rows = layers_cli.run_layer3(Reader(*[[]] * 5), UUID(int=1), DAY, tmp_path)
     assert {c.status for c in checks} == {INCOMPLETE}
     assert len(rows) == 5
+
+
+def test_bronze_offsets_stop_at_the_cutoff(tmp_path: Path) -> None:
+    folder = tmp_path / "table_name=ACCOUNTS" / f"event_date={DAY.isoformat()}"
+    folder.mkdir(parents=True)
+    stamps = [datetime(2026, 12, 7, 12, 0, 0), datetime(2026, 12, 7, 12, 55, 0)]  # noqa: DTZ001
+    columns = {"partition": [0, 0], "offset": [1, 2], "kafka_timestamp": stamps}
+    pq.write_table(
+        pa.table(
+            columns,
+            schema=pa.schema(
+                [
+                    ("partition", pa.int32()),
+                    ("offset", pa.int64()),
+                    ("kafka_timestamp", pa.timestamp("ns")),
+                ]
+            ),
+        ),
+        folder / "a.parquet",
+    )
+    cutoff = datetime(2026, 12, 7, 12, 50, tzinfo=UTC)
+    assert lake.bronze_offsets(tmp_path, "ACCOUNTS", DAY.isoformat(), cutoff) == {0: [1]}
+    assert lake.bronze_offsets(tmp_path, "ACCOUNTS", DAY.isoformat()) == {0: [1, 2]}

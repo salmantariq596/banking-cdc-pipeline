@@ -18,11 +18,14 @@ with DAG(
     default_args={**DEFAULTS, "execution_timeout": timedelta(hours=2)},
     tags=["fraud"],
 ) as dag:
+    # Never score a date whose daily pipeline did not pass layers 2 to 4.
+    ready = python_job("upstream_ready", "monitoring.ready", "--date {{ ds }}")
     models = dbt_job(
         "dbt_fraud_models",
-        "build --select fct_fraud_analysis account_risk_scores --vars '{as_of_date: {{ ds }}}'",
+        "build --select fct_fraud_analysis fraud_runs account_risk_scores "
+        "--vars '{as_of_date: {{ ds }}}'",
     )
     report = python_job(
         "generate_fraud_report", "fraud.report", f"--date {{{{ ds }}}} --output {DATA}/reports"
     )
-    models >> report
+    ready >> models >> report

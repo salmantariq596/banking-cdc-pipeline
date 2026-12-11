@@ -4,4 +4,4 @@
 
 select account_key, as_of_date, risk_score, confidence_level, detected_patterns
 from {{ ref('fct_fraud_analysis') }}
-where as_of_date = (select max(as_of_date) from {{ ref('fct_fraud_analysis') }})
+where as_of_date = (select max(as_of_date) from {{ ref('fraud_runs') }})

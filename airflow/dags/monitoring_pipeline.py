@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from airflow.sdk import DAG
 
-from common import DEFAULTS, START, python_job
+from common import DEFAULTS, START, alert_on_dag_failure, python_job
 
 with DAG(
     dag_id="monitoring_pipeline",
@@ -15,6 +15,7 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     dagrun_timeout=timedelta(minutes=4),
+    on_failure_callback=alert_on_dag_failure,
     default_args={**DEFAULTS, "retries": 3},
     tags=["monitoring"],
 ) as dag:

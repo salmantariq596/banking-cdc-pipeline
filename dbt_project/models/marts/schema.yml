@@ -76,6 +76,12 @@ models:
               arguments:
                 values: [LOW, MEDIUM, HIGH]
 
+  - name: fraud_runs
+    description: Dates the batch fraud analysis completed, with or without findings.
+    columns:
+      - name: as_of_date
+        data_tests: [unique, not_null]
+
   - name: account_risk_scores
     description: The latest score per account.
 

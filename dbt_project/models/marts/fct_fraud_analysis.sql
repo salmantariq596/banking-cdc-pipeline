@@ -5,7 +5,7 @@
         materialized='incremental',
         incremental_strategy='delete+insert',
         unique_key='as_of_date',
-        pre_hook="{% if is_incremental() and var('as_of_date', none) %}delete from {{ this }} where as_of_date = cast('{{ var('as_of_date') }}' as date){% endif %}",
+        pre_hook="{% if is_incremental() %}delete from {{ this }} where as_of_date = {% if var('as_of_date', none) %}cast('{{ var('as_of_date') }}' as date){% else %}(select max(posting_date) from {{ ref('fct_transactions') }} where not is_deleted){% endif %}{% endif %}",
         on_schema_change='fail',
         indexes=[{'columns': ['account_key', 'as_of_date'], 'unique': True}],
         grants={'select': ['analyst', 'pii_reader']},

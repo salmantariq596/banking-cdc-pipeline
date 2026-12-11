@@ -100,7 +100,7 @@ def run_layer2(
     for table in TABLES:
         topic = TOPIC_PREFIX + table
         sent = kafka_offsets(consumer, topic, start, end)
-        landed = lake.bronze_offsets(data / "bronze", table, day.isoformat())
+        landed = lake.bronze_offsets(data / "bronze", table, day.isoformat(), end)
         for partition in sorted(sent.keys() | landed.keys()):
             result = layer2.compare_partition(sent.get(partition, ()), landed.get(partition, ()))
             status = layer2.partition_status(result, window_complete=complete)

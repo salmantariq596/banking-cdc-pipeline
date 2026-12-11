@@ -35,6 +35,7 @@ def test_problems_above_the_lag_limit_and_for_a_stopped_connector() -> None:
     lags = [collect.Lag("g", "t", 0, 10_000), collect.Lag("g", "t", 1, 10_001)]
     assert collect.problems(lags, "RUNNING") == ["lag 10001 on t[1] for g"]
     assert len(collect.problems([], "FAILED")) == 1
+    assert collect.problems([], "RUNNING", groups=["g"]) == ["group g has no committed offsets"]
 
 
 def test_an_unreachable_connector_is_not_healthy() -> None:
@@ -68,3 +69,10 @@ def test_report_has_a_header_and_is_replaced_on_rerun(tmp_path: Path) -> None:
         "account_id,risk_score,confidence_level,detected_patterns",
         "2,50,LOW,c",
     ]
+
+
+def test_a_date_is_ready_only_when_every_layer_passed() -> None:
+    from banking_cdc.monitoring import ready
+
+    assert ready.missing({"layer2": "PASS", "layer3": "PASS", "layer4": "PASS"}) == []
+    assert ready.missing({"layer2": "PASS", "layer3": "FAIL"}) == ["layer3", "layer4"]
