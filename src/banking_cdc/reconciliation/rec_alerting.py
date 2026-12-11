@@ -6,9 +6,11 @@ logged and never changes the result of a run.
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
 import smtplib
+import ssl
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
@@ -74,7 +76,7 @@ def email_handler(
         mail.set_content(text)
         with smtp(env["REC_SMTP_HOST"], int(env.get("REC_SMTP_PORT", "25")), timeout=10) as server:
             if env.get("REC_SMTP_USER"):
-                server.starttls()
+                server.starttls(context=ssl.create_default_context())
                 server.login(env["REC_SMTP_USER"], env.get("REC_SMTP_PASSWORD", ""))
             server.send_message(mail)
 
@@ -84,7 +86,10 @@ def email_handler(
 def handlers_from_env(env: Mapping[str, str]) -> list[Handler]:
     handlers: list[Handler] = []
     if env.get("REC_SLACK_WEBHOOK_URL"):
-        handlers.append(slack_handler(env["REC_SLACK_WEBHOOK_URL"]))
+        try:
+            handlers.append(slack_handler(env["REC_SLACK_WEBHOOK_URL"]))
+        except ValueError as error:
+            LOG.error("slack alerts are off: %s", error)  # the message holds no part of the URL
     if env.get("REC_SMTP_HOST") and env.get("REC_ALERT_TO"):
         handlers.append(email_handler(env))
     return handlers
@@ -103,6 +108,6 @@ def alert(checks: Sequence[Check], env: Mapping[str, str], handlers: Sequence[Ha
     for handler in handlers:
         try:
             handler(text)
-        except (OSError, smtplib.SMTPException, ValueError) as error:
+        except (OSError, smtplib.SMTPException, http.client.HTTPException, ValueError) as error:
             LOG.error("alert delivery failed: %s", type(error).__name__)
     return text

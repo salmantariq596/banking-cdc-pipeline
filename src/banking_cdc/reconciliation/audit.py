@@ -31,17 +31,21 @@ def record_run(
         "end_time, status) VALUES (%s, %s, %s, %s, %s, %s)",
         (run_id, run_type, check_date, started, ended, outcome),
     )
-    for check in checks:
-        connection.execute(
-            "INSERT INTO reconciliation.rec_results (run_id, layer, table_name, check_date, "
-            "status, diff_pct) VALUES (%s, %s, %s, %s, %s, %s)",
-            (run_id, check.layer, check.name, check.check_date, check.status, check.diff_pct),
-        )
-        level = severity(check)
-        if level:
-            connection.execute(
-                "INSERT INTO reconciliation.rec_exceptions (run_id, layer, severity, message, "
-                "details) VALUES (%s, %s, %s, %s, %s)",
-                (run_id, check.layer, level, message(check), json.dumps(dict(check.details))),
-            )
+    results = [(run_id, c.layer, c.name, c.check_date, c.status, c.diff_pct) for c in checks]
+    exceptions = [
+        (run_id, c.layer, severity(c), message(c), json.dumps(dict(c.details)))
+        for c in checks
+        if severity(c)
+    ]
+    cursor = connection.cursor()
+    cursor.executemany(
+        "INSERT INTO reconciliation.rec_results (run_id, layer, table_name, check_date, "
+        "status, diff_pct) VALUES (%s, %s, %s, %s, %s, %s)",
+        results,
+    )
+    cursor.executemany(
+        "INSERT INTO reconciliation.rec_exceptions (run_id, layer, severity, message, "
+        "details) VALUES (%s, %s, %s, %s, %s)",
+        exceptions,
+    )
     return outcome

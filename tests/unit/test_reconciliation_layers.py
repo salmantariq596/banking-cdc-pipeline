@@ -15,7 +15,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from banking_cdc.reconciliation import lake, layer2, layer3, rec_alerting
+from banking_cdc.reconciliation import lake, layer2, layer3, layers_cli, rec_alerting
 from banking_cdc.reconciliation.audit import record_run
 from banking_cdc.reconciliation.checks import (
     FAIL,
@@ -176,7 +176,7 @@ def test_email_logs_in_only_when_a_user_is_set() -> None:
 
         def __exit__(self, *_: object) -> None: ...
 
-        def starttls(self) -> None:
+        def starttls(self, **_: Any) -> None:
             calls.append("tls")
 
         def login(self, *_: str) -> None:
@@ -200,6 +200,13 @@ class Recorder:
     def execute(self, query: str, parameters: tuple[Any, ...]) -> None:
         self.calls.append((query.split()[2], parameters))
 
+    def cursor(self) -> Recorder:
+        return self
+
+    def executemany(self, query: str, rows: list[tuple[Any, ...]]) -> None:
+        for parameters in rows:
+            self.execute(query, parameters)
+
 
 def test_a_run_records_results_and_one_exception_per_failure() -> None:
     connection = Recorder()
@@ -215,3 +222,113 @@ def test_a_run_records_results_and_one_exception_per_failure() -> None:
         "reconciliation.rec_exceptions",
     ]
     assert connection.calls[-1][1][2] == "CRITICAL"
+
+
+def test_bronze_reads_only_committed_files(tmp_path: Path) -> None:
+    day = DAY.isoformat()
+    folder = tmp_path / "table_name=ACCOUNTS" / f"event_date={day}"
+    folder.mkdir(parents=True)
+    for name, offset in (("kept", 1), ("late", 2), ("orphan", 3), ("removed", 4)):
+        columns = {"partition": [0], "offset": [offset], "value": ["v"]}
+        pq.write_table(pa.table(columns), folder / f"{name}.parquet")
+
+    def entry(name: str, action: str = "add") -> str:
+        path = f"file:/data/bronze/table_name=ACCOUNTS/event_date={day}/{name}.parquet"
+        return json.dumps({"path": path, "action": action})
+
+    log = tmp_path / "_spark_metadata"
+    log.mkdir()
+    (log / "0").write_text(f"v1\n{entry('orphan')}\n")  # replaced by the compact file
+    (log / "9.compact").write_text(f"v1\n{entry('kept')}\n{entry('removed')}\n")
+    (log / "10").write_text(f"v1\n{entry('late')}\n{entry('removed', 'delete')}\n{entry('lost')}\n")
+    assert sorted(lake.bronze_offsets(tmp_path, "ACCOUNTS", day)[0]) == [1, 2]
+    assert lake.bronze_event_count(tmp_path, "ACCOUNTS", day) == 2
+
+
+class Message:
+    def __init__(self, offset: int, stamp: float) -> None:
+        self._offset, self._stamp = offset, int(stamp * 1000)
+
+    def error(self) -> None:
+        return None
+
+    def partition(self) -> int:
+        return 0
+
+    def offset(self) -> int:
+        return self._offset
+
+    def timestamp(self) -> tuple[int, int]:
+        return (1, self._stamp)
+
+
+class Consumer:
+    """One partition per topic holding the given messages."""
+
+    def __init__(self, messages: list[Message]) -> None:
+        self.messages = messages
+        self.pending: list[Message] = []
+
+    def list_topics(self, topic: str, **_: Any) -> Any:
+        metadata = type("Topic", (), {"partitions": {0: None}})
+        return type("Cluster", (), {"topics": {topic: metadata}})
+
+    def offsets_for_times(self, partitions: list[Any], **_: Any) -> list[Any]:
+        return [type("Position", (), {"partition": 0, "offset": 0}) for _ in partitions]
+
+    def get_watermark_offsets(self, _: Any) -> tuple[int, int]:
+        return (0, len(self.messages))
+
+    def assign(self, _: Any) -> None:
+        self.pending = list(self.messages)
+
+    def consume(self, *_: Any, **__: Any) -> list[Message]:
+        batch, self.pending = self.pending, []
+        return batch
+
+    def pause(self, _: Any) -> None: ...
+
+
+def test_layer2_counts_only_records_stamped_on_the_date(tmp_path: Path) -> None:
+    start = datetime(2026, 12, 7, tzinfo=UTC).timestamp()
+    consumer = Consumer(
+        [
+            Message(0, start - 1),
+            Message(1, start),
+            Message(2, start + 86_399),
+            Message(3, start + 86_400),
+        ]
+    )
+    checks, rows = layers_cli.run_layer2(consumer, UUID(int=1), DAY, tmp_path)
+    assert len(checks) == len(rows) == 5
+    assert {c.details["missing"] for c in checks} == {2}
+
+
+class Reader:
+    """Answers each query with the next prepared result."""
+
+    def __init__(self, *results: list[tuple[Any, ...]]) -> None:
+        self.results = list(results)
+
+    def execute(self, *_: Any) -> Reader:
+        self.current = self.results.pop(0)
+        return self
+
+    def fetchone(self) -> tuple[Any, ...]:
+        return self.current[0]
+
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        return self.current
+
+
+@pytest.mark.parametrize(
+    ("found", "snapshots", "status"), [(0, 5, PASS), (1, 5, FAIL), (0, 0, INCOMPLETE)]
+)
+def test_layer4_status(found: int, snapshots: int, status: str) -> None:
+    assert layers_cli.run_layer4(Reader([(found,)], [(snapshots,)]), DAY)[0].status == status
+
+
+def test_layer3_is_incomplete_for_a_date_nothing_processed(tmp_path: Path) -> None:
+    checks, rows = layers_cli.run_layer3(Reader(*[[]] * 5), UUID(int=1), DAY, tmp_path)
+    assert {c.status for c in checks} == {INCOMPLETE}
+    assert len(rows) == 5

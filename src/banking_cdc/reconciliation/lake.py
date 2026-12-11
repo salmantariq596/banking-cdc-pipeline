@@ -15,9 +15,42 @@ def _dataset(folder: Path) -> ds.Dataset | None:
     return ds.dataset(folder, format="parquet") if folder.is_dir() else None
 
 
+def committed_files(root: Path) -> list[str] | None:
+    """Files in the streaming sink's commit log, relative to ``root``; None if there is no log.
+
+    A failed micro-batch can leave files behind. Spark readers ignore them, so this must too.
+    """
+    log = root / "_spark_metadata"
+    if not log.is_dir():
+        return None
+    batches = {int(p.name.split(".")[0]): p for p in log.iterdir() if p.name[0].isdigit()}
+    compacted = max((n for n, p in batches.items() if p.suffix == ".compact"), default=-1)
+    files: dict[str, None] = {}
+    for number in sorted(n for n in batches if n >= compacted):
+        for line in batches[number].read_text(encoding="utf-8").splitlines()[1:]:
+            entry = json.loads(line)
+            path = entry["path"][entry["path"].index("table_name=") :]
+            if entry["action"] == "delete":
+                files.pop(path, None)
+            else:
+                files[path] = None
+    return list(files)
+
+
+def _bronze(root: Path, table: str, day: str) -> ds.Dataset | None:
+    """The committed Bronze files of one table and date that still exist."""
+    folder = f"table_name={table}/event_date={day}/"
+    committed = committed_files(root)
+    if committed is None:
+        return _dataset(root / folder)
+    paths = [str(root / name) for name in committed if name.startswith(folder)]
+    paths = [path for path in paths if Path(path).is_file()]  # a lost file shows up as missing
+    return ds.dataset(paths, format="parquet") if paths else None
+
+
 def bronze_offsets(root: Path, table: str, day: str) -> dict[int, list[int]]:
     """Kafka offsets landed for one table and date, by partition (tombstones included)."""
-    data = _dataset(root / f"table_name={table}" / f"event_date={day}")
+    data = _bronze(root, table, day)
     offsets: dict[int, list[int]] = {}
     if data is not None:
         rows = data.to_table(columns=["partition", "offset"]).to_pydict()
@@ -28,7 +61,7 @@ def bronze_offsets(root: Path, table: str, day: str) -> dict[int, list[int]]:
 
 def bronze_event_count(root: Path, table: str, day: str) -> int:
     """Distinct change events in Bronze: rows with a value (a tombstone has none)."""
-    data = _dataset(root / f"table_name={table}" / f"event_date={day}")
+    data = _bronze(root, table, day)
     if data is None:
         return 0
     rows = data.to_table(columns=["partition", "offset"], filter=pc.field("value").is_valid())

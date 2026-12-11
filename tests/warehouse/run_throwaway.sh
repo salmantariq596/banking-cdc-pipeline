@@ -39,7 +39,10 @@ sql "$(dirname "$0")/pii_access.sql"
 # A tampered balance must be caught (R-12.3).
 docker exec "$name" psql -q -U u -d d -c \
     "UPDATE gold.fct_daily_balances SET closing_balance = closing_balance + 1 WHERE balance_date = '2026-01-03'"
-if dbt test --select rec_balance_proof_test >/dev/null; then
+# Only the proof's own failure counts; a broken connection or compile error must not.
+output="$(dbt test --select rec_balance_proof_test || true)"
+if ! grep -Eq 'FAIL [0-9]+ rec_balance_proof_test' <<<"$output"; then
+    echo "$output"
     echo "a tampered balance was not detected" >&2
     exit 1
 fi
