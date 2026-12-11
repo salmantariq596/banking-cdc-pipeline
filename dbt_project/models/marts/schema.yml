@@ -84,7 +84,86 @@ models:
                 to: ref('dim_transaction_type')
                 field: transaction_type_key
 
+  - name: fct_daily_balances
+    columns:
+      - name: balance_key
+        data_tests: [unique, not_null]
+      - name: account_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_key
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+
 unit_tests:
+  - name: daily_balances_carry_forward
+    description: >-
+      Account a has history before the window, a quiet day and a deleted row. Account b opens on
+      the last day. Debits are positive amounts.
+    model: fct_daily_balances
+    overrides:
+      macros:
+        is_incremental: false
+      vars:
+        balance_days: 3
+        as_of_date: "2026-01-04"
+    given:
+      - input: ref('fct_transactions')
+        rows:
+          - {account_key: a, posting_date: "2026-01-01", amount: 100, is_deleted: false}
+          - {account_key: a, posting_date: "2026-01-02", amount: -30, is_deleted: false}
+          - {account_key: a, posting_date: "2026-01-02", amount: 5, is_deleted: false}
+          - {account_key: a, posting_date: "2026-01-03", amount: 999, is_deleted: true}
+          - {account_key: a, posting_date: "2026-01-04", amount: -10, is_deleted: false}
+          - {account_key: b, posting_date: "2026-01-04", amount: 50, is_deleted: false}
+      - input: ref('dim_account')
+        rows:
+          - {account_key: a, opened_at: "2026-01-01 10:00:00+00"}
+          - {account_key: b, opened_at: "2026-01-04 10:00:00+00"}
+    expect:
+      rows:
+        - {account_key: a, balance_date: "2026-01-02", opening_balance: 100, total_debits: 30, total_credits: 5, closing_balance: 75, transaction_count: 2}
+        - {account_key: a, balance_date: "2026-01-03", opening_balance: 75, total_debits: 0, total_credits: 0, closing_balance: 75, transaction_count: 0}
+        - {account_key: a, balance_date: "2026-01-04", opening_balance: 75, total_debits: 10, total_credits: 0, closing_balance: 65, transaction_count: 1}
+        - {account_key: b, balance_date: "2026-01-04", opening_balance: 0, total_debits: 0, total_credits: 50, closing_balance: 50, transaction_count: 1}
+
+  - name: daily_balances_backfill_leaves_no_hole
+    description: >-
+      A backfill that ends before the newest stored day still rebuilds every day up to it, including
+      a day whose only transaction has since been deleted.
+    model: fct_daily_balances
+    overrides:
+      macros:
+        is_incremental: true
+      vars:
+        balance_days: 1
+        as_of_date: "2026-01-02"
+    given:
+      - input: this
+        # SQL rather than rows: dbt would otherwise need the table, which a new warehouse lacks.
+        format: sql
+        rows: select cast('2026-01-04' as date) as balance_date
+      - input: ref('fct_transactions')
+        rows:
+          - {account_key: a, posting_date: "2026-01-01", amount: 100, is_deleted: false}
+          - {account_key: a, posting_date: "2026-01-04", amount: -10, is_deleted: true}
+      - input: ref('dim_account')
+        rows:
+          - {account_key: a, opened_at: "2026-01-01 10:00:00+00"}
+    expect:
+      rows:
+        - {account_key: a, balance_date: "2026-01-02", closing_balance: 100}
+        - {account_key: a, balance_date: "2026-01-03", closing_balance: 100}
+        - {account_key: a, balance_date: "2026-01-04", closing_balance: 100}
+
   - name: facts_take_the_customer_version_of_their_time
     description: A transaction at the instant of a change belongs to the new version.
     model: fct_transactions

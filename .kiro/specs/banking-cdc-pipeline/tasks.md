@@ -177,7 +177,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - **Status (2026-12-11): done.** Four dimensions and `fct_transactions`, full rebuild with a point-in-time customer join, holidays seed (ADR-0013). **Verified:** 88 dbt steps pass; fact rows and sums per currency equal staging; the sample query runs.
   - _Requirements: 6.1, 6.3, 6.4, 6.5, 6.6, 6.7_
 
-- [ ] 15. dbt Daily Balance Snapshot
+- [x] 15. dbt Daily Balance Snapshot
   - Create `models/marts/fct_daily_balances.sql` with grain: one row per account per day
   - Calculate opening_balance: LAG(closing_balance) OVER (PARTITION BY account_key ORDER BY date_key)
   - Calculate closing_balance: opening_balance + SUM(credits) - SUM(debits) for the day
@@ -188,6 +188,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Add dbt test: `closing_balance = opening_balance + total_credits - total_debits` as singular test
   - Configure: materialized = "incremental", unique_key = ["account_key", "date_key"]
   - **Verification**: Run `dbt run --models fct_daily_balances`, verify snapshots for 90 days, test accounts with no activity have carried-forward balances, run singular test - all accounts balance correctly, query sum of all closing_balances matches expected total
+  - **Status (2026-12-11): done, except the daily schedule (R-8.1), which belongs to orchestration.** Incremental model over a 90-day window; balances are summed from `fct_transactions` instead of chained with `LAG`, debits are positive and a run replaces whole days (ADR-0014). **Verified:** 102 dbt steps pass in an empty warehouse; 90 days of snapshots; closing balances at the last posting date equal the source for every account; a backfill followed by a normal run leaves no missing day.
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6_
 
 - [ ] 16. dbt Dynamic PII Masking Views
