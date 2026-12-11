@@ -10,10 +10,14 @@ variable "lake_bucket_arns" {
   description = "Bucket ARNs keyed by layer (bronze, silver, gold, airflow)."
 }
 
-variable "secret_arns" {
+variable "mwaa_secret_arns" {
   type        = list(string)
-  default     = []
-  description = "Secrets Manager secrets the roles may read."
+  description = "Secrets Manager secrets the MWAA role may read."
+}
+
+variable "debezium_secret_arns" {
+  type        = list(string)
+  description = "Secrets Manager secrets the Debezium role may read (its own only)."
 }
 
 variable "tags" {
@@ -79,11 +83,33 @@ data "aws_iam_policy_document" "bronze_write" {
   }
 }
 
-data "aws_iam_policy_document" "read_secrets" {
-  count = length(var.secret_arns) > 0 ? 1 : 0
+data "aws_iam_policy_document" "mwaa_secrets" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = var.secret_arns
+    resources = var.mwaa_secret_arns
+  }
+}
+
+data "aws_iam_policy_document" "debezium_secrets" {
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = var.debezium_secret_arns
+  }
+}
+
+data "aws_region" "current" {}
+data "aws_caller_identity" "current" {}
+
+# The custom EC2 role replaces EMR_EC2_DefaultRole, so the service role must be allowed to pass it.
+data "aws_iam_policy_document" "emr_pass_role" {
+  statement {
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.emr_ec2.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ec2.amazonaws.com"]
+    }
   }
 }
 
@@ -97,6 +123,12 @@ resource "aws_iam_role" "emr_service" {
 resource "aws_iam_role_policy_attachment" "emr_service" {
   role       = aws_iam_role.emr_service.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEMRServicePolicy_v2"
+}
+
+resource "aws_iam_role_policy" "emr_pass_role" {
+  name   = "pass-ec2-role"
+  role   = aws_iam_role.emr_service.id
+  policy = data.aws_iam_policy_document.emr_pass_role.json
 }
 
 resource "aws_iam_role" "emr_ec2" {
@@ -140,6 +172,16 @@ data "aws_iam_policy_document" "mwaa_runtime" {
     actions   = ["cloudwatch:PutMetricData"]
     resources = ["*"] # PutMetricData does not support resource-level permissions
   }
+  # Needed with the default AWS-owned key: access to the queues' encryption, only through SQS.
+  statement {
+    actions       = ["kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKey*", "kms:Encrypt"]
+    not_resources = ["arn:aws:kms:*:${data.aws_caller_identity.current.account_id}:key/*"]
+    condition {
+      test     = "StringLike"
+      variable = "kms:ViaService"
+      values   = ["sqs.${data.aws_region.current.name}.amazonaws.com"]
+    }
+  }
   statement {
     actions   = ["sqs:ChangeMessageVisibility", "sqs:DeleteMessage", "sqs:GetQueueAttributes", "sqs:GetQueueUrl", "sqs:ReceiveMessage", "sqs:SendMessage"]
     resources = ["arn:aws:sqs:*:*:airflow-celery-*"]
@@ -153,10 +195,9 @@ resource "aws_iam_role_policy" "mwaa_runtime" {
 }
 
 resource "aws_iam_role_policy" "mwaa_secrets" {
-  count  = length(var.secret_arns) > 0 ? 1 : 0
   name   = "read-secrets"
   role   = aws_iam_role.mwaa.id
-  policy = data.aws_iam_policy_document.read_secrets[0].json
+  policy = data.aws_iam_policy_document.mwaa_secrets.json
 }
 
 # Debezium runs as an MSK Connect connector, which replaces the Lambda role in the task text
@@ -168,10 +209,9 @@ resource "aws_iam_role" "debezium" {
 }
 
 resource "aws_iam_role_policy" "debezium_secrets" {
-  count  = length(var.secret_arns) > 0 ? 1 : 0
   name   = "read-secrets"
   role   = aws_iam_role.debezium.id
-  policy = data.aws_iam_policy_document.read_secrets[0].json
+  policy = data.aws_iam_policy_document.debezium_secrets.json
 }
 
 resource "aws_iam_role_policy" "debezium_bronze" {

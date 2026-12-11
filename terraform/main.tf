@@ -9,6 +9,8 @@ locals {
   }
 }
 
+data "aws_caller_identity" "current" {}
+
 # One security group for the data services. The services are reached only from inside it.
 resource "aws_security_group" "data" {
   name        = "${local.name_prefix}-data"
@@ -58,7 +60,7 @@ resource "aws_secretsmanager_secret_version" "debezium_db" {
 module "s3" {
   tags                = local.tags
   source              = "./modules/s3"
-  name_prefix         = local.name_prefix
+  name_prefix         = "${local.name_prefix}-${data.aws_caller_identity.current.account_id}"
   bronze_glacier_days = var.bronze_glacier_days
 }
 
@@ -90,10 +92,9 @@ module "iam" {
   source           = "./modules/iam"
   name_prefix      = local.name_prefix
   lake_bucket_arns = module.s3.bucket_arns
-  secret_arns = compact([
-    aws_secretsmanager_secret.debezium_db.arn,
-    module.rds.master_secret_arn,
-  ])
+  # Fixed-length lists, so planning knows their size before the ARNs exist.
+  mwaa_secret_arns     = [aws_secretsmanager_secret.debezium_db.arn, module.rds.master_secret_arn]
+  debezium_secret_arns = [aws_secretsmanager_secret.debezium_db.arn]
 }
 
 module "emr" {
@@ -106,6 +107,7 @@ module "emr" {
   max_core_nodes       = var.emr.max_core_nodes
   subnet_id            = var.private_subnet_ids[0]
   service_role_arn     = module.iam.emr_service_role_arn
+  security_group_id    = aws_security_group.data.id
   instance_profile_arn = module.iam.emr_instance_profile_arn
   log_bucket           = module.s3.bucket_names["airflow"]
 }

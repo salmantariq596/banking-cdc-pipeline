@@ -22,10 +22,13 @@ make connector-deploy    # Debezium snapshot and streaming
 make connector-status    # should say RUNNING
 ```
 
-Then run the pipeline for a date (use a date that has data):
+Bronze lands events under the date Kafka received them, so after a fresh install use today's UTC
+date (`date -u +%F`) in place of the example date below. Keep `make bronze` running (without
+`--once`) so that new events keep arriving; the daily DAG does not start it. Then run the pipeline
+for that date:
 
 ```bash
-make bronze ARGS=--once
+make bronze ARGS=--once   # drains what is in Kafka and exits; for continuous landing run `make bronze`
 make silver DATE=2026-12-07
 make quality DATE=2026-12-07
 make stage DATE=2026-12-07

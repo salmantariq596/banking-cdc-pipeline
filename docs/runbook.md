@@ -31,8 +31,12 @@ Commands run from the repository root. Alerts arrive through the channels in
 Kafka Connect, fix the cause, restart the task. Lag clears by itself once consumers catch up.
 
 **Reconciliation fails.** Open the failing row in `reconciliation.rec_exceptions`; its details name
-the table, partition and missing offsets or the amounts that differ. Layer 1 or 2 failures mean data
-was lost between source and Bronze: replay by resetting the Bronze checkpoint for the range. Layer 3
+the table, partition and missing offsets or the amounts that differ. Layer 1 compares the source with Kafka: investigate the connector and the source
+change (is the event missing, altered or late?) before anything downstream. Layer 2 compares Kafka with
+Bronze: a missing offset means Bronze did not land it. Recovering Bronze means moving `data/bronze`
+and `data/checkpoints/bronze` aside together (never one of them), which replays every offset Kafka
+still retains; older Bronze history stays in the moved folder and must be kept. Do it only with the
+maintainer's agreement. Layer 3
 means a Spark job or the staging load did not finish: rerun the day. Layer 4 means balances disagree
 with transactions: do not publish; find the account in `gold.rec_balance_proof`.
 
@@ -63,6 +67,8 @@ procedure has not been exercised end to end (Task 25 is open, ADR-0020).
 ## Backup and recovery
 
 The warehouse is derived data. To rebuild it: keep Bronze (the raw truth), then rerun Silver, quality,
-staging and dbt for each date, and reconcile. To back up PostgreSQL itself use
+staging and dbt for each date, and reconcile. A default dbt build creates only the latest 90 days
+of `fct_daily_balances`; for a longer history set `--vars '{balance_days: N}'` (N at least the days
+of history) or backfill with `--vars '{as_of_date: ...}'`, then check layer 4. To back up PostgreSQL itself use
 `docker exec banking-postgres pg_dump -U <user> -d banking_dw -Fc > banking_dw.dump`, and restore
 with `pg_restore`. The restore procedure was not tested.

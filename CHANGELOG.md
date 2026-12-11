@@ -9,7 +9,8 @@ versioning: [SemVer](https://semver.org/).
 - Architecture, setup, runbook and developer docs; README status updated (Task 30, pending verification).
 - Indexes on `gold.fct_transactions` (Task 26, partial), ADR-0020. Run `make dbt` to rebuild it.
 - Grafana with three dashboards and Prometheus alert rules (Task 28, partial), ADR-0019. Needs
-  `GRAFANA_DB_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` in `.env`, then `make up` and `make warehouse-init`.
+  `GRAFANA_DB_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` in `.env`, then `make up`, `make warehouse-init` and
+  `make up-monitoring`.
 - Terraform reference for AWS (Task 27), validate-only, `make terraform-validate`, ADR-0018.
 - Airflow orchestration (Tasks 21-24): daily pipeline, 5-minute monitoring, intraday reconciliation
   and batch fraud DAGs, `gold.fct_fraud_analysis`, `gold.account_risk_scores`, `make airflow`,

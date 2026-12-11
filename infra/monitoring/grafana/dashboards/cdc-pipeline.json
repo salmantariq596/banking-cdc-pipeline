@@ -37,7 +37,7 @@
           "format": "table",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT status FROM monitoring.connector_status ORDER BY recorded_at DESC LIMIT 1"
+          "rawSql": "SELECT CASE WHEN recorded_at < now() - interval '15 minutes' THEN 'STALE' ELSE status END AS status FROM monitoring.connector_status ORDER BY recorded_at DESC LIMIT 1"
         }
       ],
       "fieldConfig": {

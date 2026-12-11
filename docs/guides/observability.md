@@ -9,6 +9,10 @@ make warehouse-init   # creates the read-only `grafana` login
 make up-monitoring    # Prometheus, kafka-exporter and Grafana on http://localhost:3000 (GRAFANA_PORT)
 ```
 
+Connector alerts need more than Grafana: run `make airflow`, unpause `monitoring_pipeline` in the
+Airflow UI, and set at least one alert channel (`REC_SLACK_WEBHOOK_URL` or the `REC_SMTP_*` and
+`REC_ALERT_TO` variables, see `.env.example`). With no channel set, a failure is only logged.
+
 Sign in as `admin` with `GRAFANA_ADMIN_PASSWORD`. Dashboards (folder "General"): CDC pipeline,
 Reconciliation, Fraud analysis. Consumer lag history appears once `monitoring_pipeline` has run and
 the fraud and masking apps have committed offsets.

@@ -32,6 +32,11 @@ variable "instance_profile_arn" {
   type = string
 }
 
+variable "security_group_id" {
+  type        = string
+  description = "Added to every node so they can reach Kafka and SQL Server."
+}
+
 variable "log_bucket" {
   type        = string
   description = "Bucket name for cluster logs."
@@ -53,6 +58,9 @@ resource "aws_emr_cluster" "spark" {
   ec2_attributes {
     subnet_id        = var.subnet_id
     instance_profile = var.instance_profile_arn
+
+    additional_master_security_groups = var.security_group_id
+    additional_slave_security_groups  = var.security_group_id
   }
 
   master_instance_group {

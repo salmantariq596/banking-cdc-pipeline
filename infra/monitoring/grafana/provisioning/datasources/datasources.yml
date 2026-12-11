@@ -13,7 +13,7 @@ datasources:
     user: grafana
     access: proxy
     jsonData:
-      database: banking_dw
+      database: ${POSTGRES_DB}
       sslmode: disable
       postgresVersion: 1700
     secureJsonData:

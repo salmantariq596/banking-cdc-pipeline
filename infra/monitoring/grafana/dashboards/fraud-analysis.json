@@ -93,7 +93,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT as_of_date::timestamp AS time, count(*) AS value FROM gold.fct_fraud_analysis GROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT r.as_of_date::timestamp AS time, count(f.account_key) AS value FROM gold.fraud_runs r LEFT JOIN gold.fct_fraud_analysis f ON f.as_of_date = r.as_of_date GROUP BY 1 ORDER BY 1"
         }
       ]
     },
