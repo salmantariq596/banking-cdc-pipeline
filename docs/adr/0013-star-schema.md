@@ -28,6 +28,9 @@ dimension for 2020 to 2030 and account numbers masked to the last four digits.
   customer keys first; revisit when the build nears 5 minutes.
 - After a failed `dbt build`, the skipped marts are older than the rebuilt ones, and their keys may
   not match. Use the marts only after a build that passed.
+- `make stage` and `make dbt` share no lock. A load that lands between building `dim_customer` and
+  the fact can put new transactions on the old customer version, and no test sees it. Run them one
+  after the other; the orchestration task must enforce the order.
 - `is_fraud_flagged` is always false. A rebuild would erase updates made in place, so the fraud
   tasks must feed it from their own table.
 - Soft-deleted transactions are kept with `is_deleted`; sums must filter them.

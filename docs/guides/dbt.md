@@ -15,6 +15,9 @@ foreign-key tests fail on rows whose parents are not loaded. They also fail when
 a parent but accepted its children (ADR-0009), so check `data/quarantine` too. Decisions:
 [ADR-0011](../adr/0011-dbt-staging.md).
 
+Do not run `make stage` while `make dbt` runs: they share no lock, and a customer change loaded
+mid-build can leave facts on the old customer version with every test passing. Rebuild if it happens.
+
 Use the marts only after a build that passed: a failed build skips downstream tables and leaves
 them older than the rest.
 
