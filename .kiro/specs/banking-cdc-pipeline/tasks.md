@@ -341,6 +341,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 21.1, 21.3, 21.4, 21.5, 21.6_
 
 - [ ] 28. Observability Stack - Prometheus + Grafana
+  - **Status:** partly implemented (ADR-0019). Verified: Grafana healthy, 3 dashboards provisioned and all 12 panel queries return data through the Grafana API, warehouse datasource OK, Prometheus rules loaded and healthy. Not done: Data Quality dashboard, JMX/StatsD/Pushgateway, custom metrics, Loki, JSON logging in Java, connector and reconciliation alert rules in Grafana, the stop-connector alert test.
   - Add Prometheus and Grafana to Docker Compose
   - Configure Prometheus scraping: JMX exporter for Kafka (port 7071), JMX exporter for Debezium (port 8080), StatsD exporter for Airflow, custom metrics endpoint for Spark jobs (pushgateway)
   - Create custom metrics: `cdc_events_processed_total`, `fraud_alerts_generated_total`, `reconciliation_diff_pct`, `data_quality_acceptance_rate`

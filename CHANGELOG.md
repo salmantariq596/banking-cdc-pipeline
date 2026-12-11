@@ -6,6 +6,8 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Grafana with three dashboards and Prometheus alert rules (Task 28, partial), ADR-0019. Needs
+  `GRAFANA_DB_PASSWORD` and `GRAFANA_ADMIN_PASSWORD` in `.env`, then `make up` and `make warehouse-init`.
 - Terraform reference for AWS (Task 27), validate-only, `make terraform-validate`, ADR-0018.
 - Airflow orchestration (Tasks 21-24): daily pipeline, 5-minute monitoring, intraday reconciliation
   and batch fraud DAGs, `gold.fct_fraud_analysis`, `gold.account_risk_scores`, `make airflow`,
