@@ -45,8 +45,9 @@ def main() -> None:
     parser.add_argument(
         "--stamp-file",
         type=Path,
-        help="first call: store the latest refresh marker here; later call: it must be unchanged",
+        help="with --record, store the latest refresh marker here; without it, require a match",
     )
+    parser.add_argument("--record", action="store_true", help="start a new baseline")
     args = parser.parse_args()
     load_env_file(Path(".env"))
     configure_logging()
@@ -63,10 +64,10 @@ def main() -> None:
     not_ready = missing(latest)
     if args.stamp_file is not None and not not_ready:
         stamp = latest.get("refresh_start", ("", NEVER))[1].isoformat()
-        if not args.stamp_file.exists():
+        if args.record:  # a restart of the whole scoring run starts from what is current
             args.stamp_file.write_text(stamp, encoding="utf-8")
-        elif args.stamp_file.read_text(encoding="utf-8") != stamp:
-            LOG.error("the date was refreshed again while it was being scored")
+        elif not args.stamp_file.exists() or args.stamp_file.read_text(encoding="utf-8") != stamp:
+            LOG.error("the date was refreshed, or the baseline is lost, since scoring began")
             raise SystemExit(1)
     for layer in not_ready:
         LOG.error("%s has not passed since the last refresh of %s", layer, args.date)

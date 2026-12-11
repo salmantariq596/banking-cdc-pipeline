@@ -22,7 +22,9 @@ with DAG(
     tags=["fraud"],
 ) as dag:
     # Never score a date whose daily pipeline did not pass layers 2 to 4.
-    ready = python_job("upstream_ready", "monitoring.ready", f"--date {{{{ ds }}}} {STAMP}")
+    ready = python_job(
+        "upstream_ready", "monitoring.ready", f"--date {{{{ ds }}}} {STAMP} --record"
+    )
     models = dbt_job(
         "dbt_fraud_models",
         "build --select fct_fraud_analysis fraud_runs account_risk_scores "
