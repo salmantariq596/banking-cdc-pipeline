@@ -31,14 +31,16 @@ span two dates if it crosses UTC midnight; process every one.
 2. Start continuous landing: `make bronze` (leave it running; use one Bronze query per checkpoint,
    never two). The daily DAG does not start it. For a one-off drain instead, run
    `make bronze ARGS=--once`.
-3. After a UTC day has ended, run these for that date (replace `DATE`), and again for any date
-   whose Bronze data changed later:
+3. After a UTC day has ended, run these for each date, oldest first (an account must be in Silver
+   before the transactions that use it), and again for any date whose Bronze data changed later.
+   Reruns outside Airflow leave no refresh marker (see the runbook); for fraud analysis prefer the
+   `daily_cdc_pipeline` DAG:
 
 ```bash
 make silver DATE=YYYY-MM-DD
 make quality DATE=YYYY-MM-DD
 make stage DATE=YYYY-MM-DD
-make dbt
+make dbt ARGS="build --vars '{as_of_date: YYYY-MM-DD}'"   # balances up to that date
 make reconcile-l1 DATE=YYYY-MM-DD
 make reconcile LAYER=2 DATE=YYYY-MM-DD   # then LAYER=3 and LAYER=4; they need a finished UTC day
 ```

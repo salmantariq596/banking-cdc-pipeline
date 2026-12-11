@@ -30,7 +30,8 @@ touches money or reconciliation.
 ## Adding a source table
 
 1. DDL and CDC enablement in `sql/source/`; a stored procedure if it moves money.
-2. Add it to `TABLES` in the reconciliation package and to the Debezium table list, and review
+2. Deploy the `SAFE_COLUMNS` entry and restart Bronze before the table is enabled in Debezium:
+   an unmapped table stops the whole Bronze job, not just that table. Add it to `TABLES` in the reconciliation package and to the Debezium table list, and review
    and register its columns in `src/banking_cdc/bronze/masking.py` (`SAFE_COLUMNS`); without that
    entry Bronze rejects the table's events. List only columns that cannot hold PII. Leave out
    free text and anything a caller supplies; reviewed numeric amounts, currency codes, ids and

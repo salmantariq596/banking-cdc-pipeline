@@ -63,14 +63,9 @@ make setup                    # virtualenv, dev tools, pre-commit hooks
 make up                       # SQL Server, Kafka, Schema Registry, Kafka Connect, PostgreSQL
 make db-init                  # schema, procedures, CDC, least-privilege logins
 make seed                     # 10k customers, 20k accounts, 90 days of history
-make connector-deploy         # Debezium snapshot + streaming into Kafka (docs/guides/cdc-connector.md)
-make simulate TPS=100 DURATION=60
-make bronze                   # leave running; first wait for "snapshot completed" in the Connect log
-# once a UTC day has ended, for each event_date folder under data/bronze:
-make silver DATE=YYYY-MM-DD && make quality DATE=YYYY-MM-DD && make stage DATE=YYYY-MM-DD
-make dbt                      # build and test the warehouse models
-make reconcile LAYER=2 DATE=YYYY-MM-DD   # then LAYER=3 and LAYER=4
 ```
+
+Then deploy the connector and run the pipeline for a date: [docs/setup-guide.md](docs/setup-guide.md).
 
 Full guide with troubleshooting: [docs/setup-guide.md](docs/setup-guide.md). Operations:
 [docs/runbook.md](docs/runbook.md). Contributing: [docs/developer-guide.md](docs/developer-guide.md).
