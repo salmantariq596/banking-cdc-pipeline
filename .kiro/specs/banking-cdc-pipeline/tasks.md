@@ -305,6 +305,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 ### Phase 8: Advanced Features
 
 - [ ] 25. Schema Evolution Handling
+  - **Status:** not implemented (ADR-0020): needs a design for CDC capture instances and every layer that names columns.
   - Add new column to SQL Server: `ALTER TABLE CUSTOMERS ADD risk_rating VARCHAR(20)`
   - Configure Schema Registry: set compatibility = "FORWARD" (new fields can be added)
   - Update Debezium connector: set `schema.evolution` = "warn" (log but continue)
@@ -316,6 +317,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - _Requirements: 2.7, 21.5_
 
 - [ ] 26. Incremental Processing Optimization
+  - **Status:** partly implemented (ADR-0020). Done and measured: indexes on `gold.fct_transactions` (lookup 85-212 ms to 0.2 ms on 341k rows). Not done: Spark watermarking, dbt merge strategy, Bronze compaction, the 1M-row benchmark.
   - Implement Spark watermarking in cdc_processor.py: `withWatermark("transaction_date", "1 hour")` to handle late-arriving events
   - Optimize dbt models: add `incremental_strategy = "merge"`, `partition_by = {"field": "date_key", "data_type": "int"}` to fct_transactions
   - Add incremental predicates: `WHERE date_key > (SELECT MAX(date_key) FROM {{ this }}) - 7` (process last 7 days for late data)
