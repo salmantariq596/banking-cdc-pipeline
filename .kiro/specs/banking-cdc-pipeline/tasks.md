@@ -166,7 +166,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - **Status (2026-12-10): done.** History from Clean in `staging.stg_customer_history`, `gold.dim_customer` rebuilt from it (no merge macro, no SQL masking: ADR-0012). **Verified:** 10,255 events became 10,153 versions; an address changed in SQL Server went through the whole pipeline and gave 2 versions (old closed, new current); 53 dbt steps pass.
   - _Requirements: 6.2, 6.6, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 15.2, 15.3_
 
-- [ ] 14. dbt Dimension and Fact Models
+- [x] 14. dbt Dimension and Fact Models
   - Create `models/marts/dim_account.sql`: account_key (surrogate), account_id, account_number_masked (****1234), customer_key (FK), account_type, currency, status, opened_at, dw_insert_ts
   - Create `models/marts/dim_date.sql`: date_key (YYYYMMDD), date_actual, day_of_week, day_name, month_number, month_name, quarter, year, is_weekend, is_holiday (seed from CSV for 2020-2030)
   - Create `models/marts/fct_transactions.sql`: transaction_key, transaction_id, transaction_reference, account_key (FK), customer_key (FK), date_key (FK), transaction_type, amount, balance_after, transaction_date, posting_date, is_reversal, is_fraud_flagged, channel, description, dw_insert_ts
@@ -174,6 +174,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - Add referential integrity tests: `relationships` between facts and dimensions
   - Configure incremental strategy: unique_key = "transaction_id", on_schema_change = "fail"
   - **Verification**: Run `dbt run --models marts`, verify star schema created (3 dims + 1 fact), query example: `SELECT c.full_name, SUM(t.amount) FROM fct_transactions t JOIN dim_customer c ON t.customer_key = c.customer_key GROUP BY c.full_name`, dbt tests pass (referential integrity validated)
+  - **Status (2026-12-11): done.** Four dimensions and `fct_transactions`, full rebuild with a point-in-time customer join, holidays seed (ADR-0013). **Verified:** 88 dbt steps pass; fact rows and sums per currency equal staging; the sample query runs.
   - _Requirements: 6.1, 6.3, 6.4, 6.5, 6.6, 6.7_
 
 - [ ] 15. dbt Daily Balance Snapshot
