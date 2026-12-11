@@ -59,6 +59,7 @@ sql/warehouse/            PostgreSQL bootstrap (schemas, roles)
 src/banking_cdc/          Python package: config, generator, simulator, Spark jobs (bronze, silver, quality, warehouse), reconciliation
 tests/unit/               fast tests, no containers
 tests/integration/        need the docker stack (marked `integration`)
+tests/warehouse/          dbt build and grant checks on a throwaway PostgreSQL
 tests/spark/              Spark job tests, run in the Spark image (`make test-spark`)
 scripts/                  operational helpers (db init, connector deploy, GitHub setup)
 data/                     local lake storage (gitignored)
@@ -144,6 +145,9 @@ make quality DATE=YYYY-MM-DD  # Silver to Clean + Quarantine for one day
 make stage DATE=YYYY-MM-DD    # Clean to warehouse staging (PostgreSQL) for one day
 make test-spark        # Spark job tests inside the Spark image
 make dbt               # build and test the dbt models (ARGS=... for other dbt commands)
+make test-warehouse    # dbt build and PII grant checks on a throwaway PostgreSQL
+make test-pii          # grant checks on the running warehouse
+make reconcile LAYER=2 DATE=YYYY-MM-DD  # layers 2-4: Kafka to Bronze, to staging, balances
 make warehouse-init    # apply sql/warehouse to a running warehouse (idempotent)
 make reconcile-l1 DATE=YYYY-MM-DD  # source vs Kafka, one row per table
 make fraud             # build, test and start the fraud detection app
