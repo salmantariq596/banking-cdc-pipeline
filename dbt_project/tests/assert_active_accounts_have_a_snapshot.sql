@@ -11,5 +11,6 @@ left join {{ ref('fct_daily_balances') }} as b
 where
     a.status = 'ACTIVE'
     and not a.is_deleted
-    and cast(a.opened_at at time zone 'UTC' as date) <= n.balance_date
+    -- with no snapshot at all, every active account is uncovered
+    and (n.balance_date is null or cast(a.opened_at at time zone 'UTC' as date) <= n.balance_date)
     and b.account_key is null

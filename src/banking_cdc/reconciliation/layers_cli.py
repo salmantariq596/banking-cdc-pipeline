@@ -9,6 +9,7 @@ import argparse
 import logging
 import os
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -122,15 +123,18 @@ def run_layer2(
 
 def _staging_rows(
     connection: Any, table: str, key: str, keys: list[int], *, has_money: bool
-) -> dict[int, Any]:
-    columns = [key, "amount", "currency"] if has_money else [key]
+) -> dict[int, layer3.Row]:
+    version = ["source_commit_lsn", "source_change_lsn", "source_event_serial_no"]
+    columns = [key, *version, "amount", "currency"] if has_money else [key, *version]
     query = sql.SQL("SELECT {} FROM staging.{} WHERE {} = ANY(%s)").format(
         sql.SQL(", ").join(map(sql.Identifier, columns)),
         sql.Identifier(f"stg_{table.lower()}"),
         sql.Identifier(key),
     )
     return {
-        row[0]: (row[1], row[2]) if has_money else None
+        row[0]: layer3.Row(
+            layer3.version_of(row[1], row[2], row[3]), (row[4], row[5]) if has_money else None
+        )
         for row in connection.execute(query, (keys,)).fetchall()
     }
 
@@ -208,6 +212,35 @@ def _connect(user: str, password_variable: str) -> Any:
     )
 
 
+def unchecked(layer: int, day: date, error: Exception) -> Check:
+    """The result of a run that could not read its inputs. Only the error type is kept."""
+    details = {"error": type(error).__name__}
+    return Check(layer, "collection", day, INCOMPLETE, Decimal(0), details)
+
+
+def collect(
+    layer: int, run_id: UUID, day: date, data: Path, until: datetime | None = None
+) -> tuple[list[Check], list[tuple[Any, ...]]]:
+    """Run one layer: its checks and the rows for its own table."""
+    if layer == 2:
+        consumer = Consumer(
+            {
+                "bootstrap.servers": os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+                "group.id": "reconciliation-consumer",
+                "enable.auto.commit": False,
+            }
+        )
+        try:
+            return run_layer2(consumer, run_id, day, data)
+        finally:
+            consumer.close()
+    # dbt's login can read staging and gold; recon_writer can only insert results.
+    with _connect("dw_transformer", "DW_TRANSFORMER_PASSWORD") as reader:
+        if layer == 3:
+            return run_layer3(reader, run_id, day, data)
+        return run_layer4(reader, day), []
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--layer", type=int, choices=(2, 3, 4), required=True)
@@ -218,29 +251,12 @@ def main() -> None:
     load_env_file(Path(".env"))
     configure_logging()
     run_id, started = uuid4(), datetime.now(UTC)
-    insert = ""
-    rows: list[tuple[Any, ...]] = []
-    if args.layer == 2:
-        consumer = Consumer(
-            {
-                "bootstrap.servers": os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
-                "group.id": "reconciliation-consumer",
-                "enable.auto.commit": False,
-            }
-        )
-        try:
-            checks, rows = run_layer2(consumer, run_id, args.date, args.data)
-        finally:
-            consumer.close()
-        insert = LAYER2_INSERT
-    else:
-        # dbt's login can read staging and gold; recon_writer can only insert results.
-        with _connect("dw_transformer", "DW_TRANSFORMER_PASSWORD") as reader:
-            if args.layer == 3:
-                checks, rows = run_layer3(reader, run_id, args.date, args.data)
-                insert = LAYER3_INSERT
-            else:
-                checks = run_layer4(reader, args.date)
+    insert = {2: LAYER2_INSERT, 3: LAYER3_INSERT}.get(args.layer, "")
+    try:
+        checks, rows = collect(args.layer, run_id, args.date, args.data)
+    except Exception as error:  # whatever broke, the audit must not keep showing the last PASS
+        LOG.error("layer%d could not be checked: %s", args.layer, type(error).__name__)
+        checks, rows = [unchecked(args.layer, args.date, error)], []
 
     with _connect("recon_writer", "RECON_WRITER_PASSWORD") as warehouse:
         outcome = record_run(

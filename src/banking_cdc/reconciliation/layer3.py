@@ -1,7 +1,7 @@
 """Layer 3: what landed in Bronze reached staging, or is accounted for (R-11, ADR-0016).
 
 Bronze events = Silver events = Clean + Quarantine + removed duplicates, and every key in Clean
-exists in staging with the same amount and currency.
+exists in staging, at that version or a later one, with the same amount and currency.
 """
 
 from __future__ import annotations
@@ -12,8 +12,23 @@ from decimal import Decimal
 
 from banking_cdc.reconciliation.checks import FAIL, INCOMPLETE, PASS
 
-# key -> (amount, currency), or None for tables without money
-Rows = Mapping[int, tuple[Decimal, str] | None]
+# the event order of ADR-0005: commit LSN, change LSN, serial number
+Version = tuple[str, str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class Row:
+    """The latest version of one key; ``money`` is None for tables without amounts."""
+
+    version: Version
+    money: tuple[Decimal, str] | None
+
+
+Rows = Mapping[int, Row]
+
+
+def version_of(commit_lsn: str, change_lsn: str | None, serial_no: int | None) -> Version:
+    return (commit_lsn, change_lsn or "", serial_no or 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,9 +62,9 @@ class TableResult:
 
 def _totals(rows: Rows) -> dict[str, str]:
     totals: dict[str, Decimal] = {}
-    for value in rows.values():
-        if value is not None:
-            amount, currency = value
+    for row in rows.values():
+        if row.money is not None:
+            amount, currency = row.money
             totals[currency] = totals.get(currency, Decimal(0)) + amount
     return {currency: f"{total:.4f}" for currency, total in sorted(totals.items())}
 
@@ -58,7 +73,12 @@ def compare_table(counts: LayerCounts, clean: Rows, staging: Rows) -> TableResul
     """``clean`` and ``staging`` are keyed by primary key."""
     missing = clean.keys() - staging.keys()
     found = clean.keys() & staging.keys()
-    mismatched = [key for key in found if clean[key] != staging[key]]
+    # older in staging means a change was never applied; newer is a later day's load
+    mismatched = [
+        key
+        for key in found
+        if staging[key].version < clean[key].version or staging[key].money != clean[key].money
+    ]
     diff = len(missing) + len(mismatched)
     if counts.silver is not None:
         diff += abs(counts.bronze - counts.silver)

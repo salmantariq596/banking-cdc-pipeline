@@ -49,7 +49,14 @@ def test_layer2_names_the_missing_ranges_and_ignores_repeats_in_the_count() -> N
     assert layer2.partition_status(result, window_complete=False) == INCOMPLETE
 
 
-MONEY = {1: (Decimal("10.0000"), "USD"), 2: (Decimal("-4.0000"), "USD")}
+V1, V2 = ("01", "01", 1), ("02", "01", 1)
+
+
+def money(amount: str, version: layer3.Version = V1) -> layer3.Row:
+    return layer3.Row(version, (Decimal(amount), "USD"))
+
+
+MONEY = {1: money("10.0000"), 2: money("-4.0000")}
 
 
 def test_layer3_passes_when_every_event_is_accounted_for() -> None:
@@ -66,7 +73,8 @@ def test_layer3_passes_when_every_event_is_accounted_for() -> None:
         ((5, 4, 4, 0, 0), MONEY),  # an event lost before Silver
         ((4, 4, 2, 0, 0), MONEY),  # an event lost between Silver and Clean
         ((2, 2, 2, 0, 0), {1: MONEY[1]}),  # a key missing from staging
-        ((2, 2, 2, 0, 0), {**MONEY, 2: (Decimal("-4.0001"), "USD")}),  # a changed amount
+        ((2, 2, 2, 0, 0), {**MONEY, 2: money("-4.0001")}),  # a changed amount
+        ((2, 2, 2, 0, 0), {**MONEY, 2: money("-4.0000", ("00", "", 0))}),  # an update not applied
     ],
 )
 def test_layer3_fails_on_any_difference(
@@ -75,6 +83,19 @@ def test_layer3_fails_on_any_difference(
     result = layer3.compare_table(layer3.LayerCounts(*counts), MONEY, staging)
     assert layer3.table_status(result) == FAIL
     assert result.diff_count > 0
+
+
+def test_layer3_accepts_a_later_version_in_staging() -> None:
+    counts = layer3.LayerCounts(bronze=2, silver=2, clean=2, quarantine=0, duplicates=0)
+    later = {key: layer3.Row(V2, row.money) for key, row in MONEY.items()}
+    assert layer3.table_status(layer3.compare_table(counts, MONEY, later)) == PASS
+
+
+def test_a_run_that_cannot_collect_is_incomplete_and_alerts() -> None:
+    result = layers_cli.unchecked(2, DAY, TimeoutError("host and password stay out"))
+    assert result.status == INCOMPLETE
+    assert result.details == {"error": "TimeoutError"}
+    assert rec_alerting.severity(result) == "WARNING"
 
 
 def test_layer3_is_incomplete_when_a_stage_never_ran() -> None:
@@ -122,12 +143,13 @@ def test_lake_readers(tmp_path: Path) -> None:
             "transfer_id": [1, 1],
             "source_commit_lsn": ["02", "01"],
             "source_change_lsn": [None, "01"],
+            "source_event_serial_no": [None, 1],
             "amount": pa.array([Decimal("7.0000"), Decimal("1.0000")], pa.decimal128(19, 4)),
             "currency": ["USD", "USD"],
         },
     )
     newest = lake.clean_rows(clean, "TRANSFERS", day, "transfer_id", has_money=True)
-    assert newest == {1: (Decimal("7.0000"), "USD")}
+    assert newest == {1: layer3.Row(("02", "", 0), (Decimal("7.0000"), "USD"))}
     assert lake.row_count(clean, "TRANSFERS", day) == 2
     assert lake.clean_rows(clean, "ACCOUNTS", day, "account_id", has_money=False) == {}
 

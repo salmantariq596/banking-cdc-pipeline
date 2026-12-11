@@ -50,7 +50,10 @@ bounds as (
     -- stale, and start no later than the day after it.
     select
         greatest(l.last_date, s.newest_date) as last_date,
-        least(l.last_date - {{ days - 1 }}, s.newest_date + 1) as first_date
+        -- with no live transaction left, rebuild the window that ends at the newest stored day
+        least(
+            coalesce(l.last_date, s.newest_date) - {{ days - 1 }}, s.newest_date + 1
+        ) as first_date
     from latest as l
     cross join (select max(stored.balance_date) as newest_date from {{ this }} as stored) as s
     {% else %}

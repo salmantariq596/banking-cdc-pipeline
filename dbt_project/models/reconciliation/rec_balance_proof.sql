@@ -15,10 +15,12 @@ timeline as (
         account_key,
         posting_date as day,
         amount as movement,
+        currency,
+        false as is_snapshot,
         cast(null as numeric(19, 4)) as closing_balance
     from movements
     union all
-    select account_key, balance_date, 0, closing_balance
+    select account_key, balance_date, 0, currency, true, closing_balance
     from {{ ref('fct_daily_balances') }}
 ),
 
@@ -26,6 +28,8 @@ proven as (
     select
         account_key,
         day,
+        currency,
+        is_snapshot,
         closing_balance,
         sum(movement) over (partition by account_key order by day) as expected_balance
     from timeline
@@ -36,10 +40,11 @@ select
     account_key,
     cast(null as bigint) as transfer_id,
     day as balance_date,
+    currency,
     cast(expected_balance as numeric(19, 4)) as expected,
     cast(closing_balance as numeric(19, 4)) as actual
 from proven
-where closing_balance is not null and closing_balance <> expected_balance
+where is_snapshot and closing_balance is distinct from expected_balance
 
 union all
 
@@ -49,6 +54,7 @@ select
     null,
     transfer_id,
     min(posting_date),
+    currency,
     0,
     cast(sum(amount) as numeric(19, 4))
 from movements

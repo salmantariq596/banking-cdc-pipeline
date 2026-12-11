@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
-from decimal import Decimal
 from pathlib import Path
 
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
+
+from banking_cdc.reconciliation.layer3 import Row, version_of
 
 
 def _dataset(folder: Path) -> ds.Dataset | None:
@@ -78,25 +79,26 @@ def row_count(root: Path, table: str, day: str) -> int | None:
 def removed_duplicates(metrics_root: Path, table: str, day: str) -> int | None:
     """The quality job's own count; None if its report for the date is absent."""
     report = metrics_root / f"event_date={day}" / "dq.json"
-    if not report.is_file():
+    try:  # quality removes the report while it rewrites a day
+        tables = json.loads(report.read_text(encoding="utf-8"))["tables"]
+    except FileNotFoundError:
         return None
-    tables = json.loads(report.read_text(encoding="utf-8"))["tables"]
     return int(tables[table]["duplicates_removed"])
 
 
-def clean_rows(
-    root: Path, table: str, day: str, key: str, *, has_money: bool
-) -> dict[int, tuple[Decimal, str] | None]:
+def clean_rows(root: Path, table: str, day: str, key: str, *, has_money: bool) -> dict[int, Row]:
     """The newest Clean version of each key, with amount and currency where the table has them."""
     data = _dataset(root / table / f"event_date={day}")
     if data is None:
         return {}
     money = ["amount", "currency"] if has_money else []
-    columns = [key, "source_commit_lsn", "source_change_lsn", *money]
-    newest: dict[int, tuple[tuple[str, str], tuple[Decimal, str] | None]] = {}
+    columns = [key, "source_commit_lsn", "source_change_lsn", "source_event_serial_no", *money]
+    newest: dict[int, Row] = {}
     for row in data.to_table(columns=columns).to_pylist():
-        version = (row["source_commit_lsn"], row["source_change_lsn"] or "")
-        if row[key] not in newest or version >= newest[row[key]][0]:
+        version = version_of(
+            row["source_commit_lsn"], row["source_change_lsn"], row["source_event_serial_no"]
+        )
+        if row[key] not in newest or version >= newest[row[key]].version:
             value = (row["amount"], row["currency"]) if has_money else None
-            newest[row[key]] = (version, value)
-    return {identifier: value for identifier, (_, value) in newest.items()}
+            newest[row[key]] = Row(version, value)
+    return newest

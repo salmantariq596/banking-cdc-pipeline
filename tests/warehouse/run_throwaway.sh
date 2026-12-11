@@ -47,3 +47,13 @@ if ! grep -Eq 'FAIL [0-9]+ rec_balance_proof_test' <<<"$output"; then
     exit 1
 fi
 echo "tampered balance detected"
+# A missing balance must be caught too.
+docker exec "$name" psql -q -U u -d d -c \
+    "UPDATE gold.fct_daily_balances SET closing_balance = NULL WHERE balance_date = '2026-01-03'"
+output="$(dbt test --select rec_balance_proof_test || true)"
+if ! grep -Eq 'FAIL [0-9]+ rec_balance_proof_test' <<<"$output"; then
+    echo "$output"
+    echo "a missing balance was not detected" >&2
+    exit 1
+fi
+echo "missing balance detected"
