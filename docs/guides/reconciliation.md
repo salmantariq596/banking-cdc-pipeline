@@ -57,7 +57,7 @@ make reconcile LAYER=4 DATE=2026-12-07   # balance proof; needs make dbt
 ## Audit trail and alerts
 
 Every layer writes `reconciliation.rec_runs`, `rec_results` and, for anything but `PASS`,
-`rec_exceptions`. `vw_latest_rec_status` shows the last result per check and `vw_rec_history`
+`rec_exceptions`. `vw_latest_rec_status` shows the last result per check and business date, so a later success for another date never hides a failure; `vw_rec_history` shows
 the last 30 days.
 
 ```sql

@@ -65,11 +65,11 @@ CREATE TABLE IF NOT EXISTS reconciliation.layer3_landing_to_warehouse (
 );
 
 CREATE OR REPLACE VIEW reconciliation.vw_latest_rec_status AS
-SELECT DISTINCT ON (s.layer, s.table_name)
+SELECT DISTINCT ON (s.layer, s.table_name, s.check_date)
     s.layer, s.table_name, s.check_date, s.status, s.diff_pct, r.run_id, r.end_time
 FROM reconciliation.rec_results AS s
 INNER JOIN reconciliation.rec_runs AS r ON r.run_id = s.run_id
-ORDER BY s.layer, s.table_name, r.end_time DESC;
+ORDER BY s.layer, s.table_name, s.check_date, r.end_time DESC;
 
 CREATE OR REPLACE VIEW reconciliation.vw_rec_history AS
 SELECT r.end_time, s.layer, s.table_name, s.check_date, s.status, s.diff_pct, r.run_id
