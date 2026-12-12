@@ -12,7 +12,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <kafka.version>4.4.0</kafka.version>
     <confluent.version>8.4.1</confluent.version>
-    <log4j.version>2.24.3</log4j.version>
+    <log4j.version>2.25.4</log4j.version>
   </properties>
 
   <repositories>
