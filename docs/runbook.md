@@ -67,15 +67,21 @@ new column and Silver refuses events that carry it, so nothing unreviewed lands 
    model and any dimension or fact that should carry it. Run `make check` and `make test-warehouse`.
 3. **Then the source.** Add the column in `sql/source/` as an idempotent migration and apply it with
    `make db-init`. SQL Server does not add columns to an existing capture instance: create a second
-   capture instance that includes the column, wait until the connector publishes the new schema
-   (`make schema-drift` now passes), then disable the old instance.
+   capture instance that includes the column and wait until the connector publishes the new schema
+   (`make schema-drift` now passes). **Keep the old capture instance** until the rollback window
+   has passed: disabling it deletes its change table and functions, so nothing could be switched
+   back to it. Only then disable it.
 4. **Run the day end to end** and reconcile layers 1 to 4.
 
-Rollback before step 3: revert the PR. After step 3 do not revert the consumers while the column
-is still published: every new event carries the key and Silver would reject it. Keep the consumers,
-or first switch the connector back to the old capture instance, wait until `make schema-drift`
-reports the column gone, and only then revert the PR. The consumer PR must accept events with and
-without the key on the cutover day (ADR-0021). The procedure has not been run end to end against the live source (ADR-0021).
+Rollback: do not revert the consumers while new-shape events exist. Retained Bronze events (and
+every event the connector has already published) carry the key, so Silver would reject them on
+the next run or replay. Keep the date-scoped allowance from the consumer PR for those dates, and
+revert the column lists only when no retained Bronze partition contains the key. Switching the
+connector back to the old capture instance stops new events carrying it, but the Schema Registry
+keeps the newer schema as the latest version of the subject, so `make schema-drift` keeps
+reporting the column until a newer schema version without it is registered; acknowledge it
+instead of waiting for it to clear. The procedure has not been run end to end against the live
+source (ADR-0021).
 
 ## Backup and recovery
 
@@ -84,7 +90,9 @@ staging and dbt for each date, and reconcile. A default dbt build creates only t
 of `fct_daily_balances`; for a longer history set `--vars '{balance_days: N}'` (N at least the days
 of history) or backfill with `--vars '{as_of_date: ...}'`, then check layer 4. To back up PostgreSQL itself use
 `docker exec banking-postgres pg_dump -U <user> -d banking_dw -Fc > banking_dw.dump`, and restore
-with `pg_restore --exit-on-error` into an empty database, as the superuser and **without**
+with `pg_restore --exit-on-error` into an empty database on a server that **already has the
+roles** the dump names (`pg_dump` does not include roles; on a new server first run
+`pg_dumpall --roles-only` from the old one, or `make warehouse-init`, then restore),  as the superuser and **without**
 `--no-owner`, so that `dw_transformer`, `dw_loader` and the other roles keep owning their objects;
 afterwards run `make dbt` to prove the transformer can still rebuild. The test on 2026-12-12 used
 `--no-owner` to check data only, so ownership and a dbt build after restore were **not** verified.

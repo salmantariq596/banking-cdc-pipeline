@@ -84,8 +84,8 @@ def test_quality_report_age_is_exposed(tmp_path: Path) -> None:
     assert 0 <= ages[0] < 60
 
 
-def test_quality_samples_empty_without_reports(tmp_path: Path) -> None:
-    assert exporter.quality_samples(tmp_path) == []
+def test_no_verdict_at_all_is_reported_as_absent(tmp_path: Path) -> None:
+    assert exporter.quality_samples(tmp_path) == [("data_quality_reports_present", {}, 0.0)]
 
 
 class FakeConnection:

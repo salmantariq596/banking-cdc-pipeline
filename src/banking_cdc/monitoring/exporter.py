@@ -84,7 +84,7 @@ def quality_samples(metrics_dir: Path) -> list[Sample]:
     """Acceptance rate and rejected rows per table from the newest day that has a report."""
     days = sorted(path for path in metrics_dir.glob("event_date=*") if path.is_dir())
     if not days:
-        return []
+        return [("data_quality_reports_present", {}, 0.0)]
     newest = days[-1] / "dq.json"
     if not newest.exists():
         # a run in progress, or one that failed after removing its old verdict (the job deletes
@@ -153,6 +153,7 @@ HELP = {
     "reconciliation_checks_failing": "Latest checks of the last 7 days that are not PASS.",
     "data_quality_acceptance_rate": "Share of rows accepted by data quality, in percent.",
     "data_quality_rejected_rows": "Rows rejected by data quality, per rule.",
+    "data_quality_reports_present": "1 once at least one data quality verdict exists.",
     "data_quality_report_age_seconds": "Seconds since the newest data quality verdict was written.",
     "pipeline_source_up": "1 when the exporter could read this source on the last scrape.",
 }

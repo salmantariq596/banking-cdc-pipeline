@@ -38,6 +38,7 @@ and `cdc_events_per_second` through `infra/monitoring/prometheus/recording.yml`.
 | DataQualityAcceptanceLow | `min(data_quality_acceptance_rate) < 90` | warning |
 | KafkaConsumerLagHigh | lag above 10,000 for 5 minutes | warning |
 | DataQualityReportStale | no verdict written for 48 h | warning |
+| DataQualityReportMissing | no verdict exists at all for 1 h | warning |
 | PipelineExporterSourceDown | the exporter cannot read a source | warning |
 
 Limits: `ReconciliationCheckFailing` and the difference alert read only full-day results

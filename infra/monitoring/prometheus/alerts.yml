@@ -54,6 +54,13 @@ groups:
           severity: warning
         annotations:
           summary: "No data quality verdict written for {{ $value | humanizeDuration }}; the acceptance alert is judging an old day"
+      - alert: DataQualityReportMissing
+        expr: data_quality_reports_present == 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No data quality verdict exists at all; the quality job has never completed here"
       - alert: PipelineExporterSourceDown
         expr: pipeline_source_up == 0 or up{job="pipeline-exporter"} == 0
         for: 2m
