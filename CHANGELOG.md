@@ -5,6 +5,9 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Kafka broker memory limit raised from 1536m to 2g after two OOM kills (heap is 1g, plus off-heap and the KRaft controller).
+
 ### Added
 - `pipeline-exporter`, recording and alert rules, Data Quality and Logs dashboards, opt-in Loki and
   Promtail (`make up-logging`), JSON logs in the Java apps (Task 28), ADR-0019 amendment.
