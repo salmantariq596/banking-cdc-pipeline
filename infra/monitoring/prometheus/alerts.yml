@@ -47,6 +47,13 @@ groups:
           severity: warning
         annotations:
           summary: "Data quality acceptance is {{ $value }}% (limit 90%)"
+      - alert: DataQualityReportStale
+        expr: data_quality_report_age_seconds > 172800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No data quality verdict written for {{ $value | humanizeDuration }}; the acceptance alert is judging an old day"
       - alert: PipelineExporterSourceDown
         expr: pipeline_source_up == 0 or up{job="pipeline-exporter"} == 0
         for: 2m

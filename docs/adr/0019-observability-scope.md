@@ -35,10 +35,11 @@ Built after the first version:
   `pipeline_source_up`. Every scrape reads the current state, so nothing is pushed and nothing is
   lost on restart. This replaces the Pushgateway, which suits short jobs that push on exit, not
   state that already lives in the warehouse and the lake.
-- **Recording rules** `cdc_events_processed_total`, `fraud_alerts_generated_total` and
+- **Recording rules** `cdc_events_processed_total`, `fraud_alerts_topic_end_offset` (renamed from the task's
+  `fraud_alerts_generated_total`: it is a log-end offset and counts exactly-once markers) and
   `cdc_events_per_second`, derived from kafka-exporter offsets.
 - **Alert rules**: connector down (critical, 30 s), reconciliation difference above 5 % (critical),
-  any reconciliation check not PASS in 7 days (critical), acceptance below 90 % (warning), exporter
+  any full-day reconciliation check not PASS in 7 days (critical; partial intraday runs are excluded by `vw_latest_rec_status`), acceptance below 90 % (warning), exporter
   source unreadable (warning), plus the two broker rules.
 - **Dashboards** Data Quality and Logs (five in total).
 - **Loki and Promtail** (container stdout, 14 days), in the opt-in `logging` profile: while they ran, the Kafka broker on this host was fenced and re-elected leaders repeatedly, and it settled when they were stopped (observed once, not isolated further). Python jobs log JSON already; the two Java apps

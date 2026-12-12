@@ -35,7 +35,9 @@
             "uid": "prometheus"
           },
           "expr": "data_quality_acceptance_rate",
-          "legendFormat": "{{table}}"
+          "legendFormat": "{{table}}",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -84,7 +86,10 @@
             "uid": "prometheus"
           },
           "expr": "data_quality_rejected_rows",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
         }
       ],
       "fieldConfig": {

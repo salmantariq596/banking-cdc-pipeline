@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+import pytest
 
 from banking_cdc.monitoring import exporter
 
@@ -59,6 +60,28 @@ def test_quality_samples_use_the_newest_day(tmp_path: Path) -> None:
         {"table": "TRANSACTIONS", "event_date": "2026-12-02", "rule": "amount_zero"},
         3.0,
     ) in samples
+
+
+def test_a_newest_day_without_a_verdict_is_a_source_failure(tmp_path: Path) -> None:
+    done = tmp_path / "event_date=2026-12-01"
+    done.mkdir()
+    (done / "dq.json").write_text(json.dumps({"tables": {}}), encoding="utf-8")
+    (tmp_path / "event_date=2026-12-02").mkdir()  # rerun removed its verdict, then failed
+    with pytest.raises(ValueError, match="no quality verdict"):
+        exporter.quality_samples(tmp_path)
+
+
+def test_quality_report_age_is_exposed(tmp_path: Path) -> None:
+    folder = tmp_path / "event_date=2026-12-01"
+    folder.mkdir()
+    (folder / "dq.json").write_text(json.dumps({"tables": {}}), encoding="utf-8")
+    ages = [
+        v
+        for name, _, v in exporter.quality_samples(tmp_path)
+        if name == "data_quality_report_age_seconds"
+    ]
+    assert len(ages) == 1
+    assert 0 <= ages[0] < 60
 
 
 def test_quality_samples_empty_without_reports(tmp_path: Path) -> None:

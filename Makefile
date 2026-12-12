@@ -63,6 +63,7 @@ up: env-check ## Start core services and wait until they are healthy
 	$(COMPOSE) ps
 
 up-monitoring: env-check ## Start core services plus Prometheus and kafka-exporter
+	mkdir -p data/dq  # owned by you, so the quality job (uid 1000) can write to it
 	$(COMPOSE) --profile monitoring up -d --build --wait
 	$(COMPOSE) --profile monitoring ps
 

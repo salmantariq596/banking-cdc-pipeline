@@ -17,6 +17,7 @@ import argparse
 import json
 import logging
 import os
+import time
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -81,12 +82,19 @@ def fetch_connector_state(url: str) -> str:
 
 def quality_samples(metrics_dir: Path) -> list[Sample]:
     """Acceptance rate and rejected rows per table from the newest day that has a report."""
-    reports = sorted(metrics_dir.glob("event_date=*/dq.json"))
-    if not reports:
+    days = sorted(path for path in metrics_dir.glob("event_date=*") if path.is_dir())
+    if not days:
         return []
-    report = json.loads(reports[-1].read_text(encoding="utf-8"))
-    day = reports[-1].parent.name.removeprefix("event_date=")
-    samples: list[Sample] = []
+    newest = days[-1] / "dq.json"
+    if not newest.exists():
+        # a run in progress, or one that failed after removing its old verdict (the job deletes
+        # dq.json first): an older day's verdict must not stand in for it
+        raise ValueError(f"no quality verdict for {days[-1].name}")
+    report = json.loads(newest.read_text(encoding="utf-8"))
+    day = days[-1].name.removeprefix("event_date=")
+    samples: list[Sample] = [
+        ("data_quality_report_age_seconds", {}, time.time() - newest.stat().st_mtime)
+    ]
     for table, table_metrics in sorted(report["tables"].items()):
         labels = {"table": table, "event_date": day}
         samples.append(("data_quality_acceptance_rate", labels, table_metrics["acceptance_pct"]))
@@ -145,6 +153,7 @@ HELP = {
     "reconciliation_checks_failing": "Latest checks of the last 7 days that are not PASS.",
     "data_quality_acceptance_rate": "Share of rows accepted by data quality, in percent.",
     "data_quality_rejected_rows": "Rows rejected by data quality, per rule.",
+    "data_quality_report_age_seconds": "Seconds since the newest data quality verdict was written.",
     "pipeline_source_up": "1 when the exporter could read this source on the last scrape.",
 }
 
@@ -185,6 +194,8 @@ def main() -> None:
             user="grafana",
             password=password,
             connect_timeout=5,
+            # a blocked query must end inside the scrape budget, not hold a connection for ever
+            options="-c statement_timeout=8000 -c lock_timeout=3000",
         )
 
     url = env.get("KAFKA_CONNECT_URL", "http://kafka-connect:8083")

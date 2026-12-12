@@ -29,7 +29,6 @@ pytestmark = [
     ),
 ]
 BROKER = "banking-kafka"
-CONNECT = os.environ.get("KAFKA_CONNECT_URL", "http://localhost:8083")
 CONNECTOR = "banking-sqlserver-connector"
 
 
@@ -38,8 +37,10 @@ def _docker(*args: str) -> None:
 
 
 def _connector_state() -> str:
+    # read here: the settings fixture loads .env after this module is imported
+    connect = os.environ.get("KAFKA_CONNECT_URL", "http://localhost:8083")
     try:
-        with urllib.request.urlopen(f"{CONNECT}/connectors/{CONNECTOR}/status", timeout=5) as r:  # noqa: S310
+        with urllib.request.urlopen(f"{connect}/connectors/{CONNECTOR}/status", timeout=5) as r:  # noqa: S310
             status = json.load(r)
     except OSError:
         return "UNREACHABLE"

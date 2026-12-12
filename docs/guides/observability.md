@@ -27,7 +27,7 @@ than 10,000 messages; it fires after 5 minutes.
 
 `pipeline-exporter` (port 9400 inside the network) reads the connector state from Kafka Connect, the
 latest reconciliation results from the warehouse and the newest `dq.json` from the lake, on every
-scrape. kafka-exporter offsets become `cdc_events_processed_total`, `fraud_alerts_generated_total`
+scrape. kafka-exporter offsets become `cdc_events_processed_total`, `fraud_alerts_topic_end_offset`
 and `cdc_events_per_second` through `infra/monitoring/prometheus/recording.yml`.
 
 | Alert | Condition | Severity |
@@ -37,7 +37,15 @@ and `cdc_events_per_second` through `infra/monitoring/prometheus/recording.yml`.
 | ReconciliationCheckFailing | a latest check of the last 7 days is not PASS | critical |
 | DataQualityAcceptanceLow | `min(data_quality_acceptance_rate) < 90` | warning |
 | KafkaConsumerLagHigh | lag above 10,000 for 5 minutes | warning |
+| DataQualityReportStale | no verdict written for 48 h | warning |
 | PipelineExporterSourceDown | the exporter cannot read a source | warning |
+
+Limits: `ReconciliationCheckFailing` and the difference alert read only full-day results
+(`vw_latest_rec_status`), so a failed intraday run does not trigger them; watch the Reconciliation
+dashboard and the DAG alert for that. If a quality rerun fails after deleting its verdict, the
+newest partition has no `dq.json` and the exporter reports the quality source down instead of
+reusing an older day. `fraud_alerts_topic_end_offset` is a log-end offset: with exactly-once the
+producer's transaction markers take offsets, so it can exceed the number of alerts.
 
 Prometheus evaluates the rules and shows them under Alerts; nothing routes them to Slack or e-mail
 (no Alertmanager). The Airflow DAG alerts and the reconciliation channels are what notify a person.

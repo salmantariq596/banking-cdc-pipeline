@@ -25,7 +25,10 @@ Evolution is a reviewed, ordered procedure, with automatic detection in front of
    it) and shows what is really on the wire.
 2. **Classify.** The reviewer decides whether the column is PII and its type, then changes
    `SAFE_COLUMNS` (only if it is not PII), `silver/columns.py`, `sql/warehouse/040_staging.sql`,
-   the dbt staging model and any dimension that should carry it. One PR, one reviewer.
+   the dbt staging model and any dimension that should carry it. One PR, one reviewer. The PR must
+   also let Silver accept events **with and without** the new key for the cutover day, because
+   `cdc_processor.check` raises on a missing known column and the events already in Kafka do not
+   have it; unrelated unknown columns stay rejected. Remove that allowance once the day has passed.
 3. **Order.** Consumers first (Bronze, Silver, staging, dbt), then the source: create the second CDC
    capture instance, then disable the old one. This is the BACKWARD direction: the new readers
    accept both old and new events. The Schema Registry therefore stays at its default
