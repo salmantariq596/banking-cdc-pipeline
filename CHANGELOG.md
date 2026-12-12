@@ -6,6 +6,10 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `pipeline-exporter`, recording and alert rules, Data Quality and Logs dashboards, opt-in Loki and
+  Promtail (`make up-logging`), JSON logs in the Java apps (Task 28), ADR-0019 amendment.
+- `make schema-drift` and its 5-minute check in `monitoring_pipeline`; gated schema-change procedure (Task 25), ADR-0021.
+- End-to-end and broker-failure recovery integration tests, `make benchmark` (Task 29).
 - Architecture, setup, runbook and developer docs; README status updated (Task 30, pending verification).
 - Indexes on `gold.fct_transactions` (Task 26, partial), ADR-0020. Run `make dbt` to rebuild it.
 - Grafana with three dashboards and Prometheus alert rules (Task 28, partial), ADR-0019. Needs

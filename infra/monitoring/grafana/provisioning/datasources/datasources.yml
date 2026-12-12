@@ -6,6 +6,12 @@ datasources:
     url: http://prometheus:9090
     access: proxy
     isDefault: false
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki:3100
+    access: proxy
+    isDefault: false
   - name: Warehouse
     uid: warehouse
     type: grafana-postgresql-datasource

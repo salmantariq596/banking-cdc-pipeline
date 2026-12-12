@@ -1,4 +1,4 @@
-"""Consumer lag and connector state every 5 minutes (R-20.1)."""
+"""Consumer lag, connector state and schema drift every 5 minutes (R-20.1, Task 25)."""
 
 from __future__ import annotations
 
@@ -19,4 +19,5 @@ with DAG(
     default_args={**DEFAULTS, "retries": 3},
     tags=["monitoring"],
 ) as dag:
-    python_job("collect_metrics", "monitoring.collect")
+    collect = python_job("collect_metrics", "monitoring.collect")
+    drift = python_job("check_schema_drift", "monitoring.schema_drift")

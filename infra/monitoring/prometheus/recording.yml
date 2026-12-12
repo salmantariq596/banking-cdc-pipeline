@@ -1,0 +1,13 @@
+# Recording rules (Task 28): the named pipeline metrics, derived from kafka-exporter's offsets.
+# The end offset of a topic only grows, so it is the number of events written to it.
+groups:
+  - name: pipeline-metrics
+    rules:
+      - record: cdc_events_processed_total
+        expr: sum by (topic) (kafka_topic_partition_current_offset{topic=~"banking\\.BankingDB\\.dbo\\..+"})
+      # Log-end offset, not a count: with exactly-once the producer writes transaction markers that
+      # take offsets without being alerts, so this over-counts slightly (an upper bound).
+      - record: fraud_alerts_topic_end_offset
+        expr: sum(kafka_topic_partition_current_offset{topic="banking.fraud.alerts"})
+      - record: cdc_events_per_second
+        expr: sum(rate(kafka_topic_partition_current_offset{topic=~"banking\\.BankingDB\\.dbo\\..+"}[5m]))

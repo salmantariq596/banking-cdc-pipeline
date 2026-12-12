@@ -55,14 +55,36 @@ state only if the application id changed.
 
 ## Schema change (new column in a source table)
 
-1. Add the column in `sql/source/` as an idempotent migration and apply it with `make db-init`.
-2. Create a second CDC capture instance for the table that includes the column, then switch the
-   connector to it. SQL Server does not add columns to an existing capture instance.
-3. Update the Silver schema, quality rules, staging DDL (`sql/warehouse/`) and dbt models.
-4. Run the day end to end and reconcile.
+Detection is automatic; propagation is deliberate (ADR-0021). `make schema-drift` (also run every
+five minutes by `monitoring_pipeline`) compares the columns Debezium publishes with the Silver
+column lists and exits 1 on any difference. Until the lists are updated, Bronze pseudonymizes the
+new column and Silver refuses events that carry it, so nothing unreviewed lands in Clean.
 
-Rollback: switch the connector back to the old capture instance and revert the warehouse DDL. This
-procedure has not been exercised end to end (Task 25 is open, ADR-0020).
+1. **Review the column.** Is it PII? What is its type? PII stays masked: do not add it to
+   `SAFE_COLUMNS` in `bronze/masking.py`.
+2. **Change the consumers first, in one PR.** `silver/columns.py`, the quality rules, staging DDL in
+   `sql/warehouse/040_staging.sql` (as `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`), the dbt staging
+   model and any dimension or fact that should carry it. Run `make check` and `make test-warehouse`.
+3. **Then the source.** Add the column in `sql/source/` as an idempotent migration and apply it with
+   `make db-init`. SQL Server does not add columns to an existing capture instance: create a second
+   capture instance that includes the column and wait until the connector publishes the new schema
+   (`make schema-drift` now passes). **Keep the old capture instance** until the rollback window
+   has passed: disabling it deletes its change table and functions, so nothing could be switched
+   back to it. Only then disable it.
+4. **Run the day end to end** and reconcile layers 1 to 4.
+
+Rollback: do not revert the consumers while new-shape events exist. Retained Bronze events (and
+every event the connector has already published) carry the key, so Silver would reject them on
+the next run or replay. Keep the allowance from the consumer PR and extend it through every date that can still receive
+old-shape events after the switch back (a rollback on Wednesday after a Monday cutover needs
+Monday to Wednesday and everything later until the column is gone for good), and for replays of
+those dates, and
+revert the column lists only when no retained Bronze partition contains the key. Switching the
+connector back to the old capture instance stops new events carrying it, but the Schema Registry
+keeps the newer schema as the latest version of the subject, so `make schema-drift` keeps
+reporting the column until a newer schema version without it is registered; acknowledge it
+instead of waiting for it to clear. The procedure has not been run end to end against the live
+source (ADR-0021).
 
 ## Backup and recovery
 
@@ -71,4 +93,13 @@ staging and dbt for each date, and reconcile. A default dbt build creates only t
 of `fct_daily_balances`; for a longer history set `--vars '{balance_days: N}'` (N at least the days
 of history) or backfill with `--vars '{as_of_date: ...}'`, then check layer 4. To back up PostgreSQL itself use
 `docker exec banking-postgres pg_dump -U <user> -d banking_dw -Fc > banking_dw.dump`, and restore
-with `pg_restore`. The restore procedure was not tested.
+with `pg_restore --exit-on-error` into an empty database on a server that **already has the
+roles** the dump names (`pg_dump` does not include roles; on a new server first run
+`pg_dumpall --roles-only` from the old one, or `make warehouse-init`, then restore),  as the superuser and **without**
+`--no-owner`, so that `dw_transformer`, `dw_loader` and the other roles keep owning their objects;
+afterwards run `make dbt` to prove the transformer can still rebuild. The test on 2026-12-12 used
+`--no-owner` to check data only, so ownership and a dbt build after restore were **not** verified.
+Tested on 2026-12-12: a 180 MB
+custom-format dump restored into a scratch database in a few minutes, and row counts matched for
+`gold.fct_transactions` (341,113), `gold.dim_customer`, `gold.dim_account`, `staging.stg_transactions`
+and `reconciliation.rec_results`. The scratch database was dropped afterwards.

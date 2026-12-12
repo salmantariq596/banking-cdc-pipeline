@@ -417,6 +417,28 @@ services:
     logging: *default-logging
     networks: [banking]
 
+  # Connector state, reconciliation and data quality as Prometheus metrics (Task 28).
+  pipeline-exporter:
+    build:
+      context: ./exporter
+    image: banking-cdc/pipeline-exporter:0.1.0
+    container_name: banking-pipeline-exporter
+    profiles: [monitoring]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?Set GRAFANA_DB_PASSWORD in .env}
+      KAFKA_CONNECT_URL: http://kafka-connect:8083
+    volumes:
+      - ../../src:/app/src:ro
+      - ../../data/dq:/data/dq:ro
+    mem_limit: 128m
+    logging: *default-logging
+    networks: [banking]
+
   prometheus:
     image: prom/prometheus:v3.16.0
     container_name: banking-prometheus
@@ -431,8 +453,38 @@ services:
     volumes:
       - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ../monitoring/prometheus/recording.yml:/etc/prometheus/recording.yml:ro
       - prometheus-data:/prometheus
     mem_limit: 512m
+    logging: *default-logging
+    networks: [banking]
+
+  # Log search (Task 28), started with `make up-logging`: Loki stores, Promtail ships container
+  # stdout, Grafana queries. Opt-in because on a slow laptop disk it starved the Kafka broker.
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: banking-loki
+    profiles: [logging]
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ../monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    mem_limit: 384m
+    logging: *default-logging
+    networks: [banking]
+
+  promtail:
+    image: grafana/promtail:3.3.2
+    container_name: banking-promtail
+    profiles: [logging]
+    command: ["-config.file=/etc/promtail/promtail.yml"]
+    depends_on:
+      - loki
+    volumes:
+      - ../monitoring/loki/promtail.yml:/etc/promtail/promtail.yml:ro
+      # Read-only: Promtail only lists containers and reads their logs.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 128m
     logging: *default-logging
     networks: [banking]
 
@@ -469,3 +521,4 @@ volumes:
   kafka-data:
   postgres-data:
   prometheus-data:
+  loki-data:
