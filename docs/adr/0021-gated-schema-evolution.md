@@ -31,7 +31,8 @@ Evolution is a reviewed, ordered procedure, with automatic detection in front of
    events lack the key (`cdc_processor.check` raises on a missing known column) and the daily run
    for a day happens after it ends. Keep the cutover-day allowance for as long as Bronze retains
    that partition, since a replay reads it again; drop each date's allowance only when its Bronze
-   partition is gone. After a rollback the old capture instance publishes events without the key again, so the
+   partition is gone **and** Kafka (7-day retention) and the Bronze checkpoint can no longer deliver
+   events for that date, since a stopped or restarted Bronze job still writes the partition. After a rollback the old capture instance publishes events without the key again, so the
    allowance is extended through every date that can receive them (see the runbook). Unrelated
    unknown columns stay rejected.
 3. **Order.** Consumers first (Bronze, Silver, staging, dbt), then the source: create the second CDC
