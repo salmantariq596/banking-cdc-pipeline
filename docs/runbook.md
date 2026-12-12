@@ -75,7 +75,10 @@ new column and Silver refuses events that carry it, so nothing unreviewed lands 
 
 Rollback: do not revert the consumers while new-shape events exist. Retained Bronze events (and
 every event the connector has already published) carry the key, so Silver would reject them on
-the next run or replay. Keep the date-scoped allowance from the consumer PR for those dates, and
+the next run or replay. Keep the allowance from the consumer PR and extend it through every date that can still receive
+old-shape events after the switch back (a rollback on Wednesday after a Monday cutover needs
+Monday to Wednesday and everything later until the column is gone for good), and for replays of
+those dates, and
 revert the column lists only when no retained Bronze partition contains the key. Switching the
 connector back to the old capture instance stops new events carrying it, but the Schema Registry
 keeps the newer schema as the latest version of the subject, so `make schema-drift` keeps

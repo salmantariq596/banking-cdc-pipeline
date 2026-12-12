@@ -93,7 +93,8 @@ def quality_samples(metrics_dir: Path) -> list[Sample]:
     report = json.loads(newest.read_text(encoding="utf-8"))
     day = days[-1].name.removeprefix("event_date=")
     samples: list[Sample] = [
-        ("data_quality_report_age_seconds", {}, time.time() - newest.stat().st_mtime)
+        ("data_quality_reports_present", {}, 1.0),
+        ("data_quality_report_age_seconds", {}, time.time() - newest.stat().st_mtime),
     ]
     for table, table_metrics in sorted(report["tables"].items()):
         labels = {"table": table, "event_date": day}

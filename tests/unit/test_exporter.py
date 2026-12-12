@@ -81,6 +81,7 @@ def test_quality_report_age_is_exposed(tmp_path: Path) -> None:
         if name == "data_quality_report_age_seconds"
     ]
     assert len(ages) == 1
+    assert ("data_quality_reports_present", {}, 1.0) in exporter.quality_samples(tmp_path)
     assert 0 <= ages[0] < 60
 
 
