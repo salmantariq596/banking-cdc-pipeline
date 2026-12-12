@@ -1,0 +1,48 @@
+# 0021. Schema evolution is gated, not automatic
+
+- Status: Proposed
+- Date: 2026-12-12
+- Amends: Task 25 (supersedes the "Not built" paragraph of ADR-0020)
+
+## Context
+Task 25 asks for a new source column to flow Bronze, Silver, staging and `dim_customer` "without
+pipeline restarts". Two facts of this pipeline make that unsafe as written:
+
+- A new column can carry PII. AGENTS.md rule 8 and ADR-0004 require PII to be masked before it
+  reaches the lake. Bronze already fails closed: any column not in `SAFE_COLUMNS` is pseudonymized.
+- Money and keys are typed (`DECIMAL(19,4)`, ids). A column of unknown type must not be guessed.
+
+Silver also fails closed: `cdc_processor.check` raises on a column it does not know and on a known
+column that went missing, so a drift stops the run before bad data lands.
+
+## Decision
+Evolution is a reviewed, ordered procedure, with automatic detection in front of it.
+
+1. **Detect.** `banking_cdc.monitoring.schema_drift` compares the newest Avro schema of every
+   change topic in the Schema Registry with the Silver column lists. It runs every five minutes in
+   the `monitoring_pipeline` DAG and fails the run when a column appears or disappears. It needs no
+   source login (the `reconciler` login cannot read column metadata, and widening it was not worth
+   it) and shows what is really on the wire.
+2. **Classify.** The reviewer decides whether the column is PII and its type, then changes
+   `SAFE_COLUMNS` (only if it is not PII), `silver/columns.py`, `sql/warehouse/040_staging.sql`,
+   the dbt staging model and any dimension that should carry it. One PR, one reviewer.
+3. **Order.** Consumers first (Bronze, Silver, staging, dbt), then the source: create the second CDC
+   capture instance, then disable the old one. This is the BACKWARD direction: the new readers
+   accept both old and new events. The Schema Registry therefore stays at its default
+   compatibility `BACKWARD`; the task text says FORWARD, which would let old readers read new
+   events, the opposite of what the ordering needs.
+4. **Old files stay readable.** Silver and Clean are rewritten per day. Old Bronze and Silver
+   Parquet files do not have the column; `cdc_processor.check` is the place to allow it for dates
+   before the change if a replay is ever needed.
+
+## Not done
+- No automatic propagation of an unknown column. That is the point of the decision.
+- `spark.sql.parquet.mergeSchema` and dbt `on_schema_change: sync_all_columns` were not set: the
+  first does not apply (Silver is read per day with an explicit schema), the second would let a
+  column enter a model without review.
+- The end-to-end exercise (add `risk_rating`, restart nothing, see it in `dim_customer`) was not
+  run: it changes the live source and the capture instances, and it needs the change to the
+  column lists above to exist first.
+
+## Consequences
+Task 25 is delivered as detection plus a procedure (`docs/runbook.md`), not as automatic flow.

@@ -1,5 +1,5 @@
 # Alert rules (Task 28). Connector state and reconciliation results live in the warehouse and are
-# alerted by Airflow and the reconciliation alert channels; these cover the broker side.
+# alerted by Airflow and the reconciliation alert channels; pipeline-exporter makes them visible here too.
 groups:
   - name: kafka
     rules:
@@ -17,3 +17,40 @@ groups:
           severity: critical
         annotations:
           summary: "kafka-exporter is not answering; lag is not being measured"
+  - name: pipeline
+    rules:
+      - alert: CdcConnectorDown
+        expr: cdc_connector_up == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Debezium connector is not RUNNING; changes are not reaching Kafka"
+      - alert: ReconciliationDifferenceHigh
+        expr: max(reconciliation_diff_pct) > 5
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A reconciliation check differs by {{ $value }}% (limit 5%)"
+      - alert: ReconciliationCheckFailing
+        expr: reconciliation_checks_failing > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $value }} reconciliation checks of the last 7 days are not PASS"
+      - alert: DataQualityAcceptanceLow
+        expr: min(data_quality_acceptance_rate) < 90
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Data quality acceptance is {{ $value }}% (limit 90%)"
+      - alert: PipelineExporterSourceDown
+        expr: pipeline_source_up == 0 or up{job="pipeline-exporter"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "pipeline-exporter cannot read a source; connector, reconciliation or quality is unmonitored"

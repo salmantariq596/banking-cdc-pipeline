@@ -157,6 +157,9 @@ make fraud-alerts      # print fraud alerts
 make terraform-validate  # fmt check and validate terraform/ (no AWS account)
 make airflow           # build and start Airflow (UI port AIRFLOW_PORT, default 8080)
 make masking           # start the PII-masked topic copies
+make schema-drift      # published CDC columns against the pipeline's column lists
+make benchmark         # warehouse query plans and timings
+make up-logging        # Loki and Promtail (opt-in, heavy on a slow disk)
 make up-monitoring     # Prometheus, kafka-exporter and Grafana (http://localhost:3000)
 make down / make clean
 ```

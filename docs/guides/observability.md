@@ -6,7 +6,8 @@ Design: [ADR-0019](../adr/0019-observability-scope.md).
 # GRAFANA_DB_PASSWORD and GRAFANA_ADMIN_PASSWORD in .env: letters and digits only
 make up               # recreates postgres with the new variable; data is kept
 make warehouse-init   # creates the read-only `grafana` login
-make up-monitoring    # Prometheus, kafka-exporter and Grafana on http://localhost:3000 (GRAFANA_PORT)
+make up-monitoring    # Prometheus, kafka-exporter, pipeline-exporter and Grafana
+                      # on http://localhost:3000 (GRAFANA_PORT)
 ```
 
 Connector alerts need more than Grafana: run `make airflow`, unpause `monitoring_pipeline` in the
@@ -15,9 +16,38 @@ Airflow UI, and set at least one alert channel (`REC_SLACK_WEBHOOK_URL` or the `
 after changing them, recreate the container (`make airflow` again).
 
 Sign in as `admin` with `GRAFANA_ADMIN_PASSWORD`. Dashboards (folder "General"): CDC pipeline,
-Reconciliation, Fraud analysis. Consumer lag history appears once `monitoring_pipeline` has run and
+Reconciliation, Fraud analysis, Data Quality, Logs. Consumer lag history appears once `monitoring_pipeline` has run and
 the fraud and masking apps have committed offsets.
 
 Prometheus (http://localhost:9090) holds the Kafka metrics and the rules in
 `infra/monitoring/prometheus/alerts.yml`. To test the lag alert, stop a consumer and produce more
 than 10,000 messages; it fires after 5 minutes.
+
+## Metrics and alerts (Task 28)
+
+`pipeline-exporter` (port 9400 inside the network) reads the connector state from Kafka Connect, the
+latest reconciliation results from the warehouse and the newest `dq.json` from the lake, on every
+scrape. kafka-exporter offsets become `cdc_events_processed_total`, `fraud_alerts_generated_total`
+and `cdc_events_per_second` through `infra/monitoring/prometheus/recording.yml`.
+
+| Alert | Condition | Severity |
+|---|---|---|
+| CdcConnectorDown | `cdc_connector_up == 0` for 30 s | critical |
+| ReconciliationDifferenceHigh | `max(reconciliation_diff_pct) > 5` | critical |
+| ReconciliationCheckFailing | a latest check of the last 7 days is not PASS | critical |
+| DataQualityAcceptanceLow | `min(data_quality_acceptance_rate) < 90` | warning |
+| KafkaConsumerLagHigh | lag above 10,000 for 5 minutes | warning |
+| PipelineExporterSourceDown | the exporter cannot read a source | warning |
+
+Prometheus evaluates the rules and shows them under Alerts; nothing routes them to Slack or e-mail
+(no Alertmanager). The Airflow DAG alerts and the reconciliation channels are what notify a person.
+
+Test the connector alert: `curl -X PUT localhost:8083/connectors/banking-sqlserver-connector/pause`,
+watch http://localhost:9090/alerts (firing after about 55 s), then `.../resume`.
+
+## Logs
+
+`make up-logging` starts Loki and Promtail; they are opt-in because on the author's laptop (6 GB for Docker,
+slow disk) running them next to Kafka made the broker miss heartbeats and re-elect leaders. Promtail ships the stdout of every container on `banking-network` to Loki. The Python jobs and the
+two Java apps write one JSON object per line, so in Grafana (Explore, Loki) you can query
+`{container="banking-pipeline-exporter", level="ERROR"} | json`. Retention is 14 days.

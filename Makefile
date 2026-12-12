@@ -19,7 +19,7 @@ WORKERS ?= 8
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
         connector-deploy connector-status bronze stage dbt warehouse-init test-pii test-warehouse airflow terraform-validate reconcile reconcile-l1 \
-        fraud fraud-alerts masking silver quality test-spark
+        fraud fraud-alerts masking silver quality test-spark schema-drift benchmark up-logging
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -65,6 +65,9 @@ up: env-check ## Start core services and wait until they are healthy
 up-monitoring: env-check ## Start core services plus Prometheus and kafka-exporter
 	$(COMPOSE) --profile monitoring up -d --build --wait
 	$(COMPOSE) --profile monitoring ps
+
+up-logging: env-check ## Add Loki and Promtail (log search in Grafana); heavy on a slow disk
+	$(COMPOSE) --profile monitoring --profile logging up -d loki promtail
 
 down: ## Stop all services (keeps data volumes)
 	$(COMPOSE) --profile monitoring --profile bronze --profile fraud --profile masking down
@@ -144,6 +147,12 @@ warehouse-init: ## Apply sql/warehouse to a running warehouse (idempotent)
 
 test-warehouse: ## dbt build and grant checks on a throwaway PostgreSQL (needs Docker)
 	bash tests/warehouse/run_throwaway.sh
+
+schema-drift: env-check ## Compare published CDC columns with the pipeline's column lists
+	$(VENV_BIN)/python -m banking_cdc.monitoring.schema_drift
+
+benchmark: env-check ## Query plans and timings on the warehouse (tests/performance/benchmark_queries.sql)
+	$(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < tests/performance/benchmark_queries.sql
 
 test-pii: env-check ## Check role grants and PII access logging (needs a built warehouse)
 	$(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < tests/warehouse/pii_access.sql

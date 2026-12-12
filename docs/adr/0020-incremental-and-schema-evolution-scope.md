@@ -22,10 +22,7 @@ Not built, with the reason:
   trigger interval or `maxFilesPerTrigger`), not by a separate job.
 
 ## Task 25 (schema evolution)
-Not built. A new SQL Server column does not appear in a CDC capture instance until a second capture
-instance is created, and Silver, Clean, staging and `dim_customer` all name their columns. Doing it
-properly means a migration procedure and changes through all of those layers; that is a design
-task, not a configuration change, and it needs a running pipeline to test.
+See ADR-0021: schema drift detection and a gated procedure, not automatic flow.
 
 ## Consequences
-Tasks 25 and 26 stay open. Task 26 has a measured index improvement only.
+Task 26 has a measured index improvement; the other items are decided against above, with reasons.

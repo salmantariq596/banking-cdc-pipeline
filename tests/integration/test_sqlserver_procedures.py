@@ -8,21 +8,14 @@ Skips automatically when the database is unreachable.
 from __future__ import annotations
 
 import threading
-import uuid
-from collections.abc import Iterator
-from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 
-from banking_cdc.config import ConfigError, SqlServerSettings, load_env_file
+from banking_cdc.config import SqlServerSettings
 from banking_cdc.generator.model import (
-    AccountProfile,
-    AccountType,
     Channel,
     CrossCurrencyTransferError,
-    CustomerProfile,
     IdempotencyConflictError,
     InsufficientFundsError,
     NotReversibleError,
@@ -31,63 +24,10 @@ from banking_cdc.generator.model import (
     PostTransfer,
     ReverseTransaction,
 )
+from tests.integration.helpers import account as _account
+from tests.integration.helpers import unique as _unique
 
 pytestmark = pytest.mark.integration
-
-
-@pytest.fixture(scope="module")
-def settings() -> SqlServerSettings:
-    load_env_file(Path(".env"))
-    try:
-        return SqlServerSettings.from_env()
-    except ConfigError as exc:
-        pytest.skip(f"SQL Server not configured: {exc}")
-
-
-@pytest.fixture
-def gateway(settings: SqlServerSettings) -> Iterator[object]:
-    from banking_cdc.generator.sqlserver import SqlServerGateway
-
-    try:
-        gw = SqlServerGateway(settings)
-    except Exception as exc:
-        pytest.skip(f"SQL Server not reachable: {exc}")
-    yield gw
-    gw.close()
-
-
-def _unique(prefix: str) -> str:
-    return f"{prefix}{uuid.uuid4().hex[:12].upper()}"
-
-
-def _account(gw, currency: str = "USD", opening: str = "100.00") -> int:  # type: ignore[no-untyped-def]
-    number = _unique("IT")
-    customer_id = gw.create_customer(
-        CustomerProfile(
-            number[:20],
-            "Integration Test",
-            f"{number.lower()}@example.com",
-            "+971500000000",
-            None,
-            None,
-            None,
-            datetime.now(tz=UTC),  # type: ignore[arg-type]
-        )
-    )
-    return int(
-        gw.open_account(
-            AccountProfile(
-                _unique("AEIT")[:34],
-                number,
-                AccountType.SAVINGS,
-                currency,
-                Decimal("0"),
-                Decimal(opening),
-                datetime.now(tz=UTC),
-            ),
-            customer_id,
-        )
-    )
 
 
 def test_posting_is_idempotent_and_signed(gateway) -> None:  # type: ignore[no-untyped-def]

@@ -1,6 +1,6 @@
 # 0019. Observability: Grafana over the warehouse and Prometheus
 
-- Status: Proposed
+- Status: Proposed (amended 2026-12-12, see the end)
 - Date: 2026-12-12
 - Amends: Task 28
 
@@ -26,3 +26,24 @@ pipeline already writes its health and reconciliation results to the warehouse (
 ## Consequences
 The dashboards need the warehouse up and, for lag history, the monitoring DAG unpaused. Task 28
 stays open until the items under "Not done" are built or dropped by the maintainer.
+
+## Amendment (2026-12-12): Data Quality dashboard, exporter, Loki, alerts
+Built after the first version:
+- **`pipeline-exporter`** (`banking_cdc.monitoring.exporter`, stdlib HTTP server + psycopg, read-only
+  `grafana` login) serves `cdc_connector_up`, `cdc_connector_state`, `reconciliation_diff_pct`,
+  `reconciliation_checks_failing`, `data_quality_acceptance_rate`, `data_quality_rejected_rows` and
+  `pipeline_source_up`. Every scrape reads the current state, so nothing is pushed and nothing is
+  lost on restart. This replaces the Pushgateway, which suits short jobs that push on exit, not
+  state that already lives in the warehouse and the lake.
+- **Recording rules** `cdc_events_processed_total`, `fraud_alerts_generated_total` and
+  `cdc_events_per_second`, derived from kafka-exporter offsets.
+- **Alert rules**: connector down (critical, 30 s), reconciliation difference above 5 % (critical),
+  any reconciliation check not PASS in 7 days (critical), acceptance below 90 % (warning), exporter
+  source unreadable (warning), plus the two broker rules.
+- **Dashboards** Data Quality and Logs (five in total).
+- **Loki and Promtail** (container stdout, 14 days), in the opt-in `logging` profile: while they ran, the Kafka broker on this host was fenced and re-elected leaders repeatedly, and it settled when they were stopped (observed once, not isolated further). Python jobs log JSON already; the two Java apps
+  now log JSON through Log4j2 (`log4j2.xml`, `JsonTemplateLayout`).
+
+Still not built: JMX exporters for Kafka and Connect, a StatsD exporter for Airflow (Airflow 3 has
+no Prometheus endpoint without extra configuration), and Grafana-managed alerting (Prometheus rules
+are evaluated but no Alertmanager routes them anywhere; they appear in the Prometheus and Grafana UIs).
