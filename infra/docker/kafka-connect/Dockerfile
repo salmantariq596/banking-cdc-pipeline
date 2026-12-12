@@ -4,7 +4,7 @@
 # The Confluent 8.x images are built on UBI 9 Micro: no package manager, curl, tar or gzip.
 # So the plugin is downloaded, checksum-verified and unpacked in a builder stage, then copied in.
 
-FROM alpine:3.22.8 AS debezium
+FROM alpine:3.25.0 AS debezium
 
 ARG DEBEZIUM_VERSION=3.7.1.Final
 ARG DEBEZIUM_SHA256=4d2f78192067ba605ae612117e9cb77f780008f3bf34a0882ab4d818f6b73a05
