@@ -1,4 +1,4 @@
-FROM python:3.12.14-slim-bookworm
+FROM python:3.15.0-slim-bookworm
 RUN pip install --no-cache-dir dbt-core==1.12.8 dbt-postgres==1.11.0
 # The project is mounted read-only, so build output and logs go to /tmp.
 ENV HOME=/tmp \
