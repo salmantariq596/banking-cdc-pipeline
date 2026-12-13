@@ -13,7 +13,9 @@ make up-monitoring    # Prometheus, kafka-exporter, pipeline-exporter and Grafan
 Connector alerts need more than Grafana: run `make airflow`, unpause `monitoring_pipeline` in the
 Airflow UI, and set at least one alert channel (`REC_SLACK_WEBHOOK_URL` or the `REC_SMTP_*` and
 `REC_ALERT_TO` variables, see `.env.example`). With no channel set, a failure is only logged. Set the variables in `.env` before `make airflow`;
-after changing them, recreate the container (`make airflow` again).
+after changing them, recreate the container (`make airflow` again). Alertmanager reads
+`REC_SLACK_WEBHOOK_URL` only at startup (and only an `https://` URL): run `make up-monitoring`
+again after changing it, because `make airflow` does not recreate Alertmanager.
 
 Sign in as `admin` with `GRAFANA_ADMIN_PASSWORD`. Dashboards (folder "General"): CDC pipeline,
 Reconciliation, Fraud analysis, Data Quality, Logs. Consumer lag history appears once `monitoring_pipeline` has run and

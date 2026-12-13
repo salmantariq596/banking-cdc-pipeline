@@ -80,6 +80,14 @@ def fetch_connector_state(url: str) -> str:
         return "UNREACHABLE"
 
 
+def _mtime(path: Path) -> float:
+    """Modification time, or 0 when a rerun removed the file after the scan listed it."""
+    try:
+        return path.stat().st_mtime
+    except FileNotFoundError:
+        return 0.0
+
+
 def quality_samples(metrics_dir: Path) -> list[Sample]:
     """Acceptance rate and rejected rows per table from the newest day that has a report."""
     days = sorted(path for path in metrics_dir.glob("event_date=*") if path.is_dir())
@@ -93,10 +101,11 @@ def quality_samples(metrics_dir: Path) -> list[Sample]:
     report = json.loads(newest.read_text(encoding="utf-8"))
     day = days[-1].name.removeprefix("event_date=")
     # age of the most recent verdict for any day: a backfill of an older day is still a fresh run
-    latest_write = max(path.stat().st_mtime for path in metrics_dir.glob("event_date=*/dq.json"))
+    latest_write = max(_mtime(path) for path in metrics_dir.glob("event_date=*/dq.json"))
     samples: list[Sample] = [
         ("data_quality_reports_present", {}, 1.0),
-        ("data_quality_report_age_seconds", {}, time.time() - latest_write),
+        # clamped: a file's mtime can be a few ms later than time.time() on some filesystems
+        ("data_quality_report_age_seconds", {}, max(0.0, time.time() - latest_write)),
     ]
     for table, table_metrics in sorted(report["tables"].items()):
         labels = {"table": table, "event_date": day}

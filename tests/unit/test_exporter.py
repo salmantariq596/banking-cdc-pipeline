@@ -104,6 +104,11 @@ def test_report_age_follows_the_latest_write_not_the_newest_date(tmp_path: Path)
     assert ages[0] < 60
 
 
+def test_a_report_removed_during_the_scan_is_ignored(tmp_path: Path) -> None:
+    gone = tmp_path / "event_date=2026-12-08" / "dq.json"
+    assert exporter._mtime(gone) == 0.0
+
+
 def test_no_verdict_at_all_is_reported_as_absent(tmp_path: Path) -> None:
     assert exporter.quality_samples(tmp_path) == [("data_quality_reports_present", {}, 0.0)]
 
