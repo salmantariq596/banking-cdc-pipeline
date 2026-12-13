@@ -1,0 +1,6 @@
+# Used when REC_SLACK_WEBHOOK_URL is empty: alerts are grouped and visible on :9093, not sent.
+route:
+  receiver: none
+  group_by: [alertname]
+receivers:
+  - name: none

@@ -6,9 +6,13 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- `data_quality_report_age_seconds` measures the latest verdict written for any day, not the newest date.
+- Kafka and Schema Registry healthchecks allow 15 and 10 minutes to start: after an unclean stop the broker
+  recovers every partition first, and `make up` gave up before it finished.
 - Kafka broker memory limit raised from 1536m to 2g after two OOM kills (heap is 1g, plus off-heap and the KRaft controller).
 
 ### Added
+- Alertmanager routing Prometheus alerts to Slack, and a StatsD exporter for Airflow metrics (Task 28).
 - `pipeline-exporter`, recording and alert rules, Data Quality and Logs dashboards, opt-in Loki and
   Promtail (`make up-logging`), JSON logs in the Java apps (Task 28), ADR-0019 amendment.
 - `make schema-drift` and its 5-minute check in `monitoring_pipeline`; gated schema-change procedure (Task 25), ADR-0021.

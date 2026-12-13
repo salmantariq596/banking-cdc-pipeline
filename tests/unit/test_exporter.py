@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -83,6 +84,29 @@ def test_quality_report_age_is_exposed(tmp_path: Path) -> None:
     assert len(ages) == 1
     assert ("data_quality_reports_present", {}, 1.0) in exporter.quality_samples(tmp_path)
     assert 0 <= ages[0] < 60
+
+
+def test_report_age_follows_the_latest_write_not_the_newest_date(tmp_path: Path) -> None:
+    import os
+
+    newer_date = tmp_path / "event_date=2026-12-10"
+    backfilled = tmp_path / "event_date=2026-12-08"
+    for folder in (newer_date, backfilled):
+        folder.mkdir()
+        (folder / "dq.json").write_text(json.dumps({"tables": {}}), encoding="utf-8")
+    three_days_ago = time.time() - 3 * 86400
+    os.utime(newer_date / "dq.json", (three_days_ago, three_days_ago))
+    ages = [
+        v
+        for name, _, v in exporter.quality_samples(tmp_path)
+        if name == "data_quality_report_age_seconds"
+    ]
+    assert ages[0] < 60
+
+
+def test_a_report_removed_during_the_scan_is_ignored(tmp_path: Path) -> None:
+    gone = tmp_path / "event_date=2026-12-08" / "dq.json"
+    assert exporter._mtime(gone) == 0.0
 
 
 def test_no_verdict_at_all_is_reported_as_absent(tmp_path: Path) -> None:

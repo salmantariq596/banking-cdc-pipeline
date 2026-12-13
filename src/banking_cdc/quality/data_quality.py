@@ -261,7 +261,10 @@ def _process_day(
         "failed_tables": over_threshold(metrics, max_rejected_pct),
         "tables": metrics,
     }
-    (target / "dq.json").write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
+    # write then rename: a failed write never leaves a partial dq.json with a fresh mtime
+    staged = target / "dq.json.tmp"
+    staged.write_text(json.dumps(report, indent=2, sort_keys=True), encoding="utf-8")
+    staged.replace(target / "dq.json")
     return metrics
 
 

@@ -13,7 +13,9 @@ make up-monitoring    # Prometheus, kafka-exporter, pipeline-exporter and Grafan
 Connector alerts need more than Grafana: run `make airflow`, unpause `monitoring_pipeline` in the
 Airflow UI, and set at least one alert channel (`REC_SLACK_WEBHOOK_URL` or the `REC_SMTP_*` and
 `REC_ALERT_TO` variables, see `.env.example`). With no channel set, a failure is only logged. Set the variables in `.env` before `make airflow`;
-after changing them, recreate the container (`make airflow` again).
+after changing them, recreate the container (`make airflow` again). Alertmanager reads
+`REC_SLACK_WEBHOOK_URL` only at startup (and only an `https://` URL): run `make up-monitoring`
+again after changing it, because `make airflow` does not recreate Alertmanager.
 
 Sign in as `admin` with `GRAFANA_ADMIN_PASSWORD`. Dashboards (folder "General"): CDC pipeline,
 Reconciliation, Fraud analysis, Data Quality, Logs. Consumer lag history appears once `monitoring_pipeline` has run and
@@ -48,8 +50,11 @@ newest partition has no `dq.json` and the exporter reports the quality source do
 reusing an older day. `fraud_alerts_topic_end_offset` is a log-end offset: with exactly-once the
 producer's transaction markers take offsets, so it can exceed the number of alerts.
 
-Prometheus evaluates the rules and shows them under Alerts; nothing routes them to Slack or e-mail
-(no Alertmanager). The Airflow DAG alerts and the reconciliation channels are what notify a person.
+Prometheus evaluates the rules and sends firing alerts to Alertmanager (http://localhost:9093),
+which groups them by alert name and posts them to Slack when `REC_SLACK_WEBHOOK_URL` is set (the
+same webhook as the reconciliation alerts; the container writes it to a private file, so it is not in
+the config). Without it, alerts stay visible in Alertmanager and are not sent. E-mail is not routed
+from Alertmanager; the Airflow DAG alerts and the reconciliation channels also notify a person.
 
 Test the connector alert: `curl -X PUT localhost:8083/connectors/banking-sqlserver-connector/pause`,
 watch http://localhost:9090/alerts (firing after about 55 s), then `.../resume`.
