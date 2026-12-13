@@ -48,8 +48,11 @@ newest partition has no `dq.json` and the exporter reports the quality source do
 reusing an older day. `fraud_alerts_topic_end_offset` is a log-end offset: with exactly-once the
 producer's transaction markers take offsets, so it can exceed the number of alerts.
 
-Prometheus evaluates the rules and shows them under Alerts; nothing routes them to Slack or e-mail
-(no Alertmanager). The Airflow DAG alerts and the reconciliation channels are what notify a person.
+Prometheus evaluates the rules and sends firing alerts to Alertmanager (http://localhost:9093),
+which groups them by alert name and posts them to Slack when `REC_SLACK_WEBHOOK_URL` is set (the
+same webhook as the reconciliation alerts; the container writes it to a private file, so it is not in
+the config). Without it, alerts stay visible in Alertmanager and are not sent. E-mail is not routed
+from Alertmanager; the Airflow DAG alerts and the reconciliation channels also notify a person.
 
 Test the connector alert: `curl -X PUT localhost:8083/connectors/banking-sqlserver-connector/pause`,
 watch http://localhost:9090/alerts (firing after about 55 s), then `.../resume`.

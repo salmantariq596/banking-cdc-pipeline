@@ -92,9 +92,11 @@ def quality_samples(metrics_dir: Path) -> list[Sample]:
         raise ValueError(f"no quality verdict for {days[-1].name}")
     report = json.loads(newest.read_text(encoding="utf-8"))
     day = days[-1].name.removeprefix("event_date=")
+    # age of the most recent verdict for any day: a backfill of an older day is still a fresh run
+    latest_write = max(path.stat().st_mtime for path in metrics_dir.glob("event_date=*/dq.json"))
     samples: list[Sample] = [
         ("data_quality_reports_present", {}, 1.0),
-        ("data_quality_report_age_seconds", {}, time.time() - newest.stat().st_mtime),
+        ("data_quality_report_age_seconds", {}, time.time() - latest_write),
     ]
     for table, table_metrics in sorted(report["tables"].items()):
         labels = {"table": table, "event_date": day}

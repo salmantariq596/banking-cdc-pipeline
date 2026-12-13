@@ -46,5 +46,17 @@ Built after the first version:
   now log JSON through Log4j2 (`log4j2.xml`, `JsonTemplateLayout`).
 
 Still not built: JMX exporters for Kafka and Connect, a StatsD exporter for Airflow (Airflow 3 has
-no Prometheus endpoint without extra configuration), and Grafana-managed alerting (Prometheus rules
-are evaluated but no Alertmanager routes them anywhere; they appear in the Prometheus and Grafana UIs).
+no Prometheus endpoint without extra configuration), and Grafana-managed alerting.
+
+Added on 2026-12-13: **Alertmanager** (`prom/alertmanager:v0.28.1`, monitoring profile) receives the
+Prometheus alerts and posts them to Slack through `REC_SLACK_WEBHOOK_URL`, kept out of the config file
+by its entrypoint. Without the variable it keeps alerts without sending them.
+
+Also added on 2026-12-13: **StatsD exporter** (`prom/statsd-exporter:v0.28.0`) for Airflow's built-in
+StatsD metrics (scheduler heartbeat, DAG run and task durations and outcomes), scraped by Prometheus.
+
+Decided against: **JMX exporters** for the broker and Connect. They need the Java agent jar inside
+the Confluent images (a custom image or a mounted jar) and add heap and CPU to the broker, which was
+killed for memory twice on this host on 2026-12-12. kafka-exporter (offsets, lag), the pipeline
+exporter (connector and task state through the Connect REST API) and the Kafka health check cover
+what the alerts need. Revisit when the stack runs on hosts with headroom.

@@ -89,7 +89,7 @@ services:
       interval: 10s
       timeout: 10s
       retries: 12
-      start_period: 90s
+      start_period: 900s  # after an unclean stop the broker recovers every partition first (10-20 min on a slow disk)
     mem_limit: 2g  # heap 1g plus off-heap and the KRaft controller; 1536m was OOM-killed twice on 2026-12-12
     logging: *default-logging
     networks: [banking]
@@ -115,7 +115,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 120s
+      start_period: 600s  # waits for Kafka to accept writes to _schemas
     mem_limit: 768m
     logging: *default-logging
     networks: [banking]
@@ -310,11 +310,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      statsd-exporter:
+        condition: service_started
     environment:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__PARALLELISM: "2"
       AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      AIRFLOW__METRICS__STATSD_ON: "true"
+      AIRFLOW__METRICS__STATSD_HOST: statsd-exporter
+      AIRFLOW__METRICS__STATSD_PORT: "9125"
+      AIRFLOW__METRICS__STATSD_PREFIX: airflow
       # The password goes into a URL, so use letters and digits.
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?Set AIRFLOW_DB_PASSWORD in .env}@postgres:5432/airflow
       PYTHONPATH: /app/src
@@ -488,6 +494,33 @@ services:
     logging: *default-logging
     networks: [banking]
 
+  # Routes Prometheus alerts to Slack (Task 28); without REC_SLACK_WEBHOOK_URL it only keeps them.
+  # Airflow StatsD metrics as Prometheus metrics (Task 28). In both profiles: Airflow resolves the
+  # StatsD host when it starts, so the exporter must exist whenever Airflow runs.
+  statsd-exporter:
+    image: prom/statsd-exporter:v0.28.0
+    container_name: banking-statsd-exporter
+    profiles: [monitoring, airflow]
+    mem_limit: 64m
+    logging: *default-logging
+    networks: [banking]
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: banking-alertmanager
+    profiles: [monitoring]
+    entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
+    environment:
+      REC_SLACK_WEBHOOK_URL: ${REC_SLACK_WEBHOOK_URL:-}
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ../monitoring/alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    mem_limit: 128m
+    logging: *default-logging
+    networks: [banking]
+
   grafana:
     image: grafana/grafana:11.4.0
     container_name: banking-grafana
@@ -521,4 +554,5 @@ volumes:
   kafka-data:
   postgres-data:
   prometheus-data:
+  alertmanager-data:
   loki-data:
