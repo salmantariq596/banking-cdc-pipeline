@@ -87,12 +87,13 @@ PRIMARY_KEY: Mapping[str, str] = {
 }
 
 # Columns added after events without them were published (ADR-0021). Events of a day up to and
-# including the date may lack the column (it is read as null); later days must carry it. The date
-# is the cutover day: keep it while Bronze, Kafka or the Bronze checkpoint can still deliver
-# old-shape events for it, and move it forward after a rollback to the old capture instance.
-# 2026-12-15 is the day this repository's stack was migrated. A database created before it and
-# migrated later (`make db-init`) must set its own migration day here first: until then its
-# events lack the column, and Silver rejects them for any later day.
+# including the date may lack the column (it is read as null); later days must carry it. Days are
+# Kafka-timestamp days (Bronze event_date), so the date is the last day an old-shape event can be
+# delivered, not just the cutover day. Keep it while Bronze, Kafka or the Bronze checkpoint can
+# still deliver old-shape events for it; move it forward after a rollback to the old instance.
+# 2026-12-15: this stack switched at 14:09 UTC and the connector caught up within minutes. A
+# database created before the column and migrated later (`make db-init`) must set its own day
+# here first: until then its events lack the column, and Silver rejects them for later days.
 MAY_BE_MISSING_THROUGH: Mapping[str, Mapping[str, dt.date]] = {
     "CUSTOMERS": {"risk_rating": dt.date(2026, 12, 15)},
 }

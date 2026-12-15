@@ -159,7 +159,7 @@ benchmark: env-check ## Query plans and timings on the warehouse (tests/performa
 benchmark-1m: env-check ## The benchmark on a ~1M-row scratch copy of the fact (built, measured, dropped)
 	status=0; cat tests/performance/build_1m.sql tests/performance/benchmark_queries.sql \
 	  | $(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' || status=$$?; \
-	$(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < tests/performance/drop_1m.sql; \
+	$(COMPOSE) exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < tests/performance/drop_1m.sql; \
 	exit $$status
 
 test-pii: env-check ## Check role grants and PII access logging (needs a built warehouse)

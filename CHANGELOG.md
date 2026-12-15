@@ -10,7 +10,8 @@ versioning: [SemVer](https://semver.org/).
   `.venv/bin/python` before `.venv/Scripts` exists.
 - Kafka Connect healthcheck allows 10 minutes to start: after a broker recovery it needed 8-9.
 - Layer 1 reconciliation reads the CDC capture instance that covers the window, so it keeps working
-  when a table has a second instance or the first one is disabled.
+  when a table has a second instance or the first one is disabled; the `reconciler` login gets
+  column-level reads on whichever `CUSTOMERS` change tables exist (`make db-init`).
 - `data_quality_report_age_seconds` measures the latest verdict written for any day, not the newest date.
 - Kafka and Schema Registry healthchecks allow 15 and 10 minutes to start: after an unclean stop the broker
   recovers every partition first, and `make up` gave up before it finished.

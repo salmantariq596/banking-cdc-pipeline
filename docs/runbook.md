@@ -65,8 +65,11 @@ new column and Silver refuses events that carry it, so nothing unreviewed lands 
 2. **Change the consumers first, in one PR.** `silver/columns.py`, the quality rules, staging DDL in
    `sql/warehouse/040_staging.sql` (as `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`), the dbt staging
    model and any dimension or fact that should carry it. Run `make check` and `make test-warehouse`.
-   Add the column to `MAY_BE_MISSING_THROUGH` in `silver/columns.py` with the planned cutover
-   day, so Silver accepts events without it up to and including that day. Apply the staging
+   Add the column to `MAY_BE_MISSING_THROUGH` in `silver/columns.py`, so Silver accepts events
+   without it up to and including that date. Bronze dates events by their Kafka timestamp, not
+   the source commit, so the date must be the last UTC day on which an old-shape event can still
+   be delivered: the cutover day if the connector has published every change from the old
+   instance before midnight, otherwise a later day (check connector lag before choosing). Apply the staging
    change with `make warehouse-init`. Until the source changes, `make schema-drift` reports the
    column as no longer published: expected during this window.
 3. **Then the source.** Add the column in `sql/source/` as an idempotent migration and apply it with
@@ -77,7 +80,7 @@ new column and Silver refuses events that carry it, so nothing unreviewed lands 
    switches by itself, no connector restart. Layer 1 reconciliation reads the instance that
    covers the window it checks. **Keep the old capture instance** until the rollback window
    has passed: disabling it deletes its change table and functions, so nothing could be switched
-   back to it. Only then disable it:
+   back to it. Only then disable it (this deletes CDC history: the maintainer signs off first):
    `EXEC sys.sp_cdc_disable_table @source_schema = N'dbo', @source_name = N'CUSTOMERS', @capture_instance = N'dbo_CUSTOMERS';`
    (SQL Server allows two instances per table, so this is also needed before the next change,
    which needs its own block in `040_cdc.sql` with a new instance name such as `dbo_CUSTOMERS_v3`).
@@ -91,6 +94,9 @@ the next run or replay. Keep the allowance from the consumer PR and extend it th
 old-shape events after the switch back (a rollback on Wednesday after a Monday cutover needs
 Monday to Wednesday and everything later until the column is gone for good), and for replays of
 those dates (move the `MAY_BE_MISSING_THROUGH` date forward), and
+expect `dim_customer` to record a null rating for customers changed while the old instance
+publishes (Silver cannot tell an absent column from a null one); the next change after switching
+forward restores the value.
 revert the column lists only when no retained Bronze partition contains the key. Switching the
 connector back to the old capture instance stops new events carrying it, but the Schema Registry
 keeps the newer schema as the latest version of the subject, so `make schema-drift` keeps
