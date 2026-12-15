@@ -39,6 +39,7 @@ from banking_cdc.quality.spec import (
     REQUIRED,
     UNTRIMMED,
 )
+from banking_cdc.silver.cdc_processor import conform
 from banking_cdc.silver.columns import COLUMNS, PRIMARY_KEY
 
 logger = logging.getLogger("banking_cdc.quality")
@@ -79,7 +80,10 @@ def _rules(table: str, day: dt.date) -> list[tuple[str, Column]]:
         rules.append((f"{name} required", present))
     for (enum_table, name), values in ENUMS.items():
         if enum_table == table:
-            rules.append((f"{name} not allowed", c(name).isin(*sorted(values))))
+            allowed = c(name).isin(*sorted(values))
+            if name not in REQUIRED[table]:
+                allowed = c(name).isNull() | allowed
+            rules.append((f"{name} not allowed", allowed))
     if "currency" in COLUMNS[table]:
         rules.append(("currency not ISO 4217", c("currency").isin(*sorted(ISO_4217))))
     for name in DATE_COLUMNS[table]:
@@ -221,7 +225,7 @@ def _process_day(
     checked: dict[str, DataFrame] = {}
     metrics: dict[str, dict[str, Any]] = {}
     for table in COLUMNS:
-        events = spark.read.parquet(f"{silver}/{table}/{partition}")
+        events = conform(table, spark.read.parquet(f"{silver}/{table}/{partition}"))
         unique = deduplicate(table, events)
         flagged = validate(table, cleanse(table, unique), references, day).persist()
         accepted = flagged.where(F.size("dq_errors") == 0).count()

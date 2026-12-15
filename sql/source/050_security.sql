@@ -79,7 +79,12 @@ GO
 IF DATABASE_PRINCIPAL_ID(N'reconciler') IS NULL
     CREATE USER reconciler FOR LOGIN reconciler;
 GO
-GRANT SELECT ON cdc.dbo_CUSTOMERS_CT (__$start_lsn, __$seqval, __$operation, customer_id) TO reconciler;
+-- CUSTOMERS can have two capture instances during a column rollout (ADR-0021, 040_cdc.sql), and
+-- the old one disappears when it is disabled: grant on whichever change tables exist.
+IF OBJECT_ID(N'cdc.dbo_CUSTOMERS_CT') IS NOT NULL
+    EXEC (N'GRANT SELECT ON cdc.dbo_CUSTOMERS_CT (__$start_lsn, __$seqval, __$operation, customer_id) TO reconciler;');
+IF OBJECT_ID(N'cdc.dbo_CUSTOMERS_v2_CT') IS NOT NULL
+    EXEC (N'GRANT SELECT ON cdc.dbo_CUSTOMERS_v2_CT (__$start_lsn, __$seqval, __$operation, customer_id) TO reconciler;');
 GRANT SELECT ON cdc.dbo_ACCOUNTS_CT (__$start_lsn, __$seqval, __$operation, account_id) TO reconciler;
 GRANT SELECT ON cdc.dbo_TRANSACTIONS_CT (__$start_lsn, __$seqval, __$operation, transaction_id, amount, currency) TO reconciler;
 GRANT SELECT ON cdc.dbo_TRANSFERS_CT (__$start_lsn, __$seqval, __$operation, transfer_id, amount, currency) TO reconciler;

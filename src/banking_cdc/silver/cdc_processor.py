@@ -15,7 +15,14 @@ from pyspark.sql import Column, DataFrame, SparkSession
 from pyspark.sql import functions as F  # noqa: N812
 
 from banking_cdc.logging_setup import configure_logging
-from banking_cdc.silver.columns import COLUMNS, EPOCH_DAYS, EPOCH_MILLIS, PRIMARY_KEY
+from banking_cdc.silver.columns import (
+    COLUMNS,
+    EPOCH_DAYS,
+    EPOCH_MILLIS,
+    MAY_BE_MISSING_THROUGH,
+    PRIMARY_KEY,
+    required_columns,
+)
 
 logger = logging.getLogger("banking_cdc.silver")
 
@@ -34,6 +41,18 @@ def _typed(value: Column, kind: str) -> Column:
     return value.cast(kind)
 
 
+def conform(table: str, frame: DataFrame) -> DataFrame:
+    """Add, as typed nulls, columns that were added later and that files written before the
+    change lack (``MAY_BE_MISSING_THROUGH``), so an old Silver or Clean day can be rerun. Any other
+    missing column still fails when it is selected."""
+    spark_type = {EPOCH_MILLIS: "timestamp", EPOCH_DAYS: "date"}
+    for name in MAY_BE_MISSING_THROUGH.get(table, {}):
+        if name not in frame.columns:
+            kind = COLUMNS[table][name]
+            frame = frame.withColumn(name, F.lit(None).cast(spark_type.get(kind, kind)))
+    return frame
+
+
 def _parsed(bronze: DataFrame) -> DataFrame:
     """Parse the envelope and pick the row image; tombstones (null value) carry nothing."""
     envelope = bronze.where(F.col("value").isNotNull()).withColumn(
@@ -44,11 +63,13 @@ def _parsed(bronze: DataFrame) -> DataFrame:
     )
 
 
-def check(table: str, bronze: DataFrame) -> int:
+def check(table: str, bronze: DataFrame, day: dt.date) -> int:
     """Count the change events of one table, raising if any of them cannot be processed."""
     known = F.array(*[F.lit(name) for name in COLUMNS[table]])
+    required = F.array(*[F.lit(name) for name in required_columns(table, day)])
     unknown = F.array_except(F.map_keys("image"), known)
-    missing = F.array_except(known, F.map_keys("image"))  # a null value is still a key
+    # a null value is still a key; a column added later may be absent up to its cutover day
+    missing = F.array_except(required, F.map_keys("image"))
     found = (
         _parsed(bronze)
         .agg(
@@ -115,7 +136,7 @@ def process(spark: SparkSession, bronze_path: str, output: str, date: dt.date) -
     tables = {table: day.where(F.col("table_name") == table) for table in COLUMNS}
     counts, typed = {}, {}
     for table, rows in tables.items():  # every table passes before any partition is replaced
-        counts[table] = check(table, rows)
+        counts[table] = check(table, rows, date)
         typed[table] = transform(table, rows).persist()
         typed[table].count()  # runs every cast now; the write below reuses the result
     for table, silver in typed.items():

@@ -159,6 +159,7 @@ make airflow           # build and start Airflow (UI port AIRFLOW_PORT, default 
 make masking           # start the PII-masked topic copies
 make schema-drift      # published CDC columns against the pipeline's column lists
 make benchmark         # warehouse query plans and timings
+make benchmark-1m      # the benchmark on a ~1M-row scratch copy (built, then dropped)
 make up-logging        # Loki and Promtail (opt-in, heavy on a slow disk)
 make up-monitoring     # Prometheus, kafka-exporter and Grafana (http://localhost:3000)
 make down / make clean

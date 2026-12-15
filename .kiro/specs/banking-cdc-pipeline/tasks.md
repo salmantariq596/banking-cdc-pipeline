@@ -105,6 +105,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
   - **Verification**: Publish test customer event, verify masked event appears in banking.dbo.customers.masked, hashing same input twice produces identical hash, masked email preserves format (contains @)
   - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5, 15.6_
   - **Status (2026-12-09): masking implemented and verified; Kafka ACLs not done.** `make masking`, guide `docs/guides/pii-masking.md`; keyed HMAC and topic names per ADR-0008. **Verified:** 6 unit tests; a new test customer appeared masked; all 10,325 customer and 35,968 account events copied, no checked PII value unmasked.
+  - **Status (2026-12-15):** access rules added to the AWS reference as MSK IAM policies (MSK with IAM auth has no separate Kafka ACLs): `kafka_masked_reader_policy_arn` (`banking.masked.*` only, groups `analyst-*`) and `kafka_admin_reader_policy_arn` (every topic, groups `admin-*`); `make terraform-validate` passes; never applied (no AWS account). The local broker stays unauthenticated (ADR-0008 amendment). Left unticked: the maintainer decides whether the reference policies meet the task.
 
 ### Phase 4: Batch Processing - Silver Layer
 
@@ -304,8 +305,9 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 
 ### Phase 8: Advanced Features
 
-- [ ] 25. Schema Evolution Handling
+- [x] 25. Schema Evolution Handling
   - **Status (2026-12-12):** delivered as detection plus a gated procedure, not automatic flow (ADR-0021). `make schema-drift` compares the Schema Registry's published columns with the Silver lists (passes live; 8 unit tests); `monitoring_pipeline` runs it every 5 minutes; procedure in `docs/runbook.md`. **Not done:** the add-`risk_rating` end-to-end exercise, `mergeSchema`, `on_schema_change`, FORWARD compatibility (reasons in ADR-0021). Left unticked.
+  - **Status (2026-12-15): done as amended by ADR-0021.** `CUSTOMERS.risk_rating` rolled out with the procedure on the live stack: consumers first (`make warehouse-init`), then `make db-init` added the column and capture instance `dbo_CUSTOMERS_v2` (old one kept). Debezium switched without a restart; Schema Registry `CUSTOMERS` v2 accepted under BACKWARD; `make schema-drift` passed. A customer created with `HIGH` reached Silver, Clean, staging, `gold.dim_customer` (current version) and `dim_customer_masked`; the 2026-12-15 Silver day held events with and without the column (date-scoped allowance `MAY_BE_MISSING_THROUGH`); older Silver partitions stayed readable. dbt 121/121; `make test-spark` 19 tests; Layer 1 reads the capture instance covering its window. Not done, by design: FORWARD compatibility, `mergeSchema`, `on_schema_change` (ADR-0021).
   - Add new column to SQL Server: `ALTER TABLE CUSTOMERS ADD risk_rating VARCHAR(20)`
   - Configure Schema Registry: set compatibility = "FORWARD" (new fields can be added)
   - Update Debezium connector: set `schema.evolution` = "warn" (log but continue)
@@ -318,6 +320,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 
 - [ ] 26. Incremental Processing Optimization
   - **Status (2026-12-12):** index improvement measured (lookup 85-212 ms to 0.2 ms on 341k rows; `make benchmark` reproduces it). Watermarking, dbt `merge` and Bronze compaction were decided against with reasons (ADR-0020); the 1M-row benchmark was not run. Left unticked.
+  - **Status (2026-12-15):** 1M-row benchmark run: `make benchmark-1m` builds a scratch copy of `gold.fct_transactions` (1,036,773 rows, three copies with suffixed keys; no PII copied), runs the four benchmark queries and drops it. Indexed lookups 0.07 ms each (index scans); daily totals 0.69 s and the customer join 1.48 s (full scans by design). Still unticked: incremental dbt, compaction and incremental Spark were decided against (ADR-0020).
   - Implement Spark watermarking in cdc_processor.py: `withWatermark("transaction_date", "1 hour")` to handle late-arriving events
   - Optimize dbt models: add `incremental_strategy = "merge"`, `partition_by = {"field": "date_key", "data_type": "int"}` to fct_transactions
   - Add incremental predicates: `WHERE date_key > (SELECT MAX(date_key) FROM {{ this }}) - 7` (process last 7 days for late data)
@@ -369,6 +372,7 @@ This implementation plan breaks down the Banking CDC and Reconciliation Pipeline
 
 - [ ] 30. Documentation and Runbooks
   - **Status (2026-12-12):** implemented. Restore tested: a 180 MB `pg_dump` restored to a scratch database with matching row counts (runbook). **Not done:** the setup guide was not followed on a clean machine, and the schema-change procedure was not run end to end. Left unticked.
+  - **Status (2026-12-15):** setup guide followed from a fresh GitHub clone for the steps that need no second Docker stack: it found and fixed a Windows bug (`make setup` called `.venv/bin/python`); then `make setup` (6.6 min), `make check` (188 passed) and `make env-check` passed. Schema-change procedure run end to end (Task 25). Still unticked: no clean machine was used for the Docker part (`make up` onwards).
   - Create `docs/architecture.md`: system overview diagram, component descriptions, design decisions (why Debezium, why medallion architecture, why lambda pattern), data flow diagrams (source → warehouse), technology justification
   - Create `docs/setup-guide.md`: prerequisites (Docker, 16GB RAM, 50GB disk), step-by-step installation (clone repo, create .env, make up, verify services), configuration (how to customize TPS, change retention, scale workers), troubleshooting (common errors: port conflicts, out of memory, Kafka startup delays)
   - Create `docs/runbook.md`: operations (how to restart services, how to scale Spark, how to add Kafka partitions), monitoring playbook (what to watch, alert response procedures), incident response (CDC lag incident, reconciliation failure, fraud detection down), schema change procedure (step-by-step with rollback plan), disaster recovery (backup strategy, recovery time objectives)

@@ -45,3 +45,16 @@ def test_columns_match_the_source_ddl_with_masked_columns_as_strings() -> None:
 
 def test_primary_keys_are_the_first_column() -> None:
     assert dict(PRIMARY_KEY) == {table: next(iter(columns)) for table, columns in COLUMNS.items()}
+
+
+def test_an_added_column_may_be_missing_only_up_to_its_cutover_day() -> None:
+    import datetime as dt
+
+    from banking_cdc.silver.columns import MAY_BE_MISSING_THROUGH, required_columns
+
+    cutover = MAY_BE_MISSING_THROUGH["CUSTOMERS"]["risk_rating"]
+    assert "risk_rating" not in required_columns("CUSTOMERS", cutover)
+    assert "risk_rating" in required_columns("CUSTOMERS", cutover + dt.timedelta(days=1))
+    assert required_columns("ACCOUNTS", cutover) == list(COLUMNS["ACCOUNTS"])
+    for table, allowed in MAY_BE_MISSING_THROUGH.items():
+        assert set(allowed) <= set(COLUMNS[table]), table

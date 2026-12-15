@@ -29,6 +29,7 @@ from pyspark.sql import functions as F  # noqa: N812
 
 from banking_cdc.config import required
 from banking_cdc.logging_setup import configure_logging
+from banking_cdc.silver.cdc_processor import conform
 from banking_cdc.silver.columns import COLUMNS, PRIMARY_KEY
 from banking_cdc.warehouse.staging import (
     HISTORY_LOAD_TABLE,
@@ -113,7 +114,7 @@ def load(spark: SparkSession, clean: str, day: dt.date, jdbc: dict[str, str]) ->
     """Fill the scratch tables: the newest event per key, and every customer event."""
     counts = {}
     for table in COLUMNS:
-        events = spark.read.parquet(f"{clean}/{table}/event_date={day}")
+        events = conform(table, spark.read.parquet(f"{clean}/{table}/event_date={day}"))
         newest = latest_per_key(table, events).persist()
         counts[table] = newest.count()
         write_scratch(newest, load_table(table), jdbc)

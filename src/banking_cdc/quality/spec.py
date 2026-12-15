@@ -85,7 +85,9 @@ REQUIRED: Mapping[str, frozenset[str]] = {
     ),
 }
 
+# A nullable column (not in REQUIRED) may be null; otherwise it must hold one of the values.
 ENUMS: Mapping[tuple[str, str], frozenset[str]] = {
+    ("CUSTOMERS", "risk_rating"): frozenset(["LOW", "MEDIUM", "HIGH"]),
     ("ACCOUNTS", "account_type"): frozenset(["SAVINGS", "CURRENT", "CREDIT"]),
     ("ACCOUNTS", "status"): frozenset(["ACTIVE", "FROZEN", "CLOSED"]),
     ("TRANSACTIONS", "transaction_type"): frozenset(

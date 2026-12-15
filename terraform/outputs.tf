@@ -13,3 +13,13 @@ output "lake_buckets" {
 output "airflow_url" {
   value = module.mwaa.webserver_url
 }
+
+output "kafka_masked_reader_policy_arn" {
+  description = "Attach to analyst roles: masked topics only (Task 8)."
+  value       = module.msk.masked_reader_policy_arn
+}
+
+output "kafka_admin_reader_policy_arn" {
+  description = "Attach to administrator roles: every topic."
+  value       = module.msk.admin_reader_policy_arn
+}

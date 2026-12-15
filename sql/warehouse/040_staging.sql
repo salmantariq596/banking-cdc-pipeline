@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS staging.stg_customers (
     address                TEXT,
     created_at             TIMESTAMPTZ,
     updated_at             TIMESTAMPTZ,
+    risk_rating            TEXT,
     cdc_op                 TEXT NOT NULL,
     source_commit_lsn      TEXT COLLATE "C" NOT NULL,
     source_change_lsn      TEXT COLLATE "C",
@@ -133,6 +134,7 @@ CREATE TABLE IF NOT EXISTS staging.stg_customer_history (
     address                TEXT,
     created_at             TIMESTAMPTZ,
     updated_at             TIMESTAMPTZ,
+    risk_rating            TEXT,
     cdc_op                 TEXT NOT NULL,
     source_commit_lsn      TEXT COLLATE "C" NOT NULL,
     source_change_lsn      TEXT COLLATE "C",
@@ -161,6 +163,13 @@ BEGIN
     END LOOP;
 END
 $$;
+
+-- Migration 2026-12-15 (ADR-0021): risk_rating on a warehouse created before it. Every statement
+-- names its columns, so its position at the end of an older table does not matter.
+ALTER TABLE staging.stg_customers ADD COLUMN IF NOT EXISTS risk_rating TEXT;
+ALTER TABLE staging.load_customers ADD COLUMN IF NOT EXISTS risk_rating TEXT;
+ALTER TABLE staging.stg_customer_history ADD COLUMN IF NOT EXISTS risk_rating TEXT;
+ALTER TABLE staging.load_customer_history ADD COLUMN IF NOT EXISTS risk_rating TEXT;
 
 SELECT 'CREATE ROLE dw_loader' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dw_loader') \gexec
 ALTER ROLE dw_loader WITH LOGIN PASSWORD :'loader_password';

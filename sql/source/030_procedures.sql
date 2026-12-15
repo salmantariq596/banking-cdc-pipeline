@@ -115,7 +115,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_create_customer
     @national_id      VARCHAR(50)   = NULL,
     @date_of_birth    DATE          = NULL,
     @address          NVARCHAR(500) = NULL,
-    @created_at       DATETIME2(3)  = NULL
+    @created_at       DATETIME2(3)  = NULL,
+    @risk_rating      VARCHAR(10)   = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -139,11 +140,11 @@ BEGIN
     BEGIN TRY
         INSERT INTO dbo.CUSTOMERS (
             customer_number, full_name, email, phone_number, national_id, date_of_birth,
-            address, created_at, updated_at
+            address, created_at, updated_at, risk_rating
         )
         VALUES (
             @customer_number, @full_name, @email, @phone_number, @national_id, @date_of_birth,
-            @address, @ts, @ts
+            @address, @ts, @ts, @risk_rating
         );
         SET @customer_id = CAST(SCOPE_IDENTITY() AS BIGINT);
     END TRY

@@ -5,6 +5,7 @@ A column that Bronze masks is a pseudonym by now, so it is a string here whateve
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Mapping
 
 MONEY = "decimal(19,4)"
@@ -24,6 +25,7 @@ COLUMNS: Mapping[str, Mapping[str, str]] = {
         "address": "string",
         "created_at": EPOCH_MILLIS,
         "updated_at": EPOCH_MILLIS,
+        "risk_rating": "string",  # added 2026-12-15 (ADR-0021), not PII
     },
     "ACCOUNTS": {
         "account_id": "bigint",
@@ -83,3 +85,21 @@ PRIMARY_KEY: Mapping[str, str] = {
     "TRANSFERS": "transfer_id",
     "REVERSALS": "reversal_id",
 }
+
+# Columns added after events without them were published (ADR-0021). Events of a day up to and
+# including the date may lack the column (it is read as null); later days must carry it. Days are
+# Kafka-timestamp days (Bronze event_date), so the date is the last day an old-shape event can be
+# delivered, not just the cutover day. Keep it while Bronze, Kafka or the Bronze checkpoint can
+# still deliver old-shape events for it; move it forward after a rollback to the old instance.
+# 2026-12-15: this stack switched at 14:09 UTC and the connector caught up within minutes. A
+# database created before the column and migrated later (`make db-init`) must set its own day
+# here first: until then its events lack the column, and Silver rejects them for later days.
+MAY_BE_MISSING_THROUGH: Mapping[str, Mapping[str, dt.date]] = {
+    "CUSTOMERS": {"risk_rating": dt.date(2026, 12, 15)},
+}
+
+
+def required_columns(table: str, day: dt.date) -> list[str]:
+    """The columns every event of ``table`` on ``day`` must carry."""
+    allowed = MAY_BE_MISSING_THROUGH.get(table, {})
+    return [name for name in COLUMNS[table] if name not in allowed or day > allowed[name]]

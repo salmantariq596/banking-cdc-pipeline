@@ -44,9 +44,10 @@ flowchart LR
 | Reconciliation | Four layers, audit trail, Slack and email alerts | Done (Tasks 6, 17-20) |
 | Fraud detection | Kafka Streams rules (real time), dbt batch patterns | Done (Tasks 7, 24) |
 | Orchestration | Airflow: daily pipeline, monitoring, intraday reconciliation, batch fraud | Done (Tasks 21-23) |
-| Observability | Prometheus, Grafana (3 dashboards) | Partial (Task 28) |
+| Observability | Prometheus, Alertmanager, Grafana (5 dashboards), opt-in Loki | Mostly done (Task 28; Slack delivery untested) |
 | Cloud reference | Terraform for AWS, validated not applied | Done as reference (Task 27) |
-| Schema evolution, compaction, benchmarks | | Not built (Tasks 25, 26 partly) |
+| Schema evolution | Drift detection, gated procedure, `risk_rating` rolled out live | Done (Task 25, ADR-0021) |
+| Performance | Warehouse indexes, `make benchmark`, `make benchmark-1m` | Partial (Task 26; compaction decided against) |
 
 Several tasks still wait on the verification listed in the task file. Status per task, with what
 was and was not verified: [.kiro/specs/banking-cdc-pipeline/tasks.md](.kiro/specs/banking-cdc-pipeline/tasks.md).

@@ -168,6 +168,44 @@ class DataQualityTest(unittest.TestCase):
         self.assertTrue(written["run_id"])
         self.assertEqual(written["failed_tables"], ["TRANSACTIONS"])  # 9 of 12 rejected
 
+    def test_a_nullable_enum_accepts_null_and_rejects_other_values(self) -> None:
+        def customer(customer_id: int, rating: str | None) -> dict[str, Any]:
+            return silver_row(
+                "CUSTOMERS", customer_id, customer_id=customer_id, customer_number="c",
+                full_name="n", email="e", created_at=NOW, updated_at=NOW, risk_rating=rating,
+            )  # fmt: skip
+
+        root, metrics = self.run_job(
+            {"CUSTOMERS": [customer(1, None), customer(2, "HIGH"), customer(3, "SEVERE")]}
+        )
+
+        quarantined = self.spark.read.parquet(f"{root}/quarantine/CUSTOMERS/event_date={DAY}")
+        errors = {r["customer_id"]: set(r["dq_errors"]) for r in quarantined.collect()}
+        self.assertEqual(errors, {3: {"risk_rating not allowed"}})
+        stats = metrics["CUSTOMERS"]
+        self.assertEqual((stats["accepted"], stats["rejected"]), (2, 1))
+
+    def test_a_day_written_before_an_added_column_can_be_rerun(self) -> None:
+        root = tempfile.mkdtemp()
+        self.write_silver(root, {})
+        old = silver_row(
+            "CUSTOMERS", 1, customer_id=1, customer_number="c", full_name="n", email="e",
+            created_at=NOW, updated_at=NOW,
+        )  # fmt: skip
+        del old["risk_rating"]
+        fields = [f for f in schema("CUSTOMERS").split(", ") if not f.startswith("risk_rating ")]
+        self.spark.createDataFrame([Row(**old)], ", ".join(fields)).write.mode("overwrite").parquet(
+            f"{root}/silver/CUSTOMERS/event_date={DAY}"
+        )
+
+        metrics = process(
+            self.spark, f"{root}/silver", f"{root}/c", f"{root}/q", f"{root}/m", DAY
+        )  # fmt: skip
+
+        self.assertEqual(metrics["CUSTOMERS"]["accepted"], 1)
+        clean = self.spark.read.parquet(f"{root}/c/CUSTOMERS/event_date={DAY}").first()
+        self.assertIsNone(clean["risk_rating"])
+
     def test_threshold(self) -> None:
         metrics = {
             "A": {"accepted": 95, "rejected": 5},

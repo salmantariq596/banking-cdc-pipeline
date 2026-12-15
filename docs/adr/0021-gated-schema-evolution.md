@@ -49,9 +49,26 @@ Evolution is a reviewed, ordered procedure, with automatic detection in front of
 - `spark.sql.parquet.mergeSchema` and dbt `on_schema_change: sync_all_columns` were not set: the
   first does not apply (Silver is read per day with an explicit schema), the second would let a
   column enter a model without review.
-- The end-to-end exercise (add `risk_rating`, restart nothing, see it in `dim_customer`) was not
-  run: it changes the live source and the capture instances, and it needs the change to the
-  column lists above to exist first.
+- ~~The end-to-end exercise was not run.~~ Run on 2026-12-15, see the amendment below.
+
+## Amendment 2026-12-15: `risk_rating` rolled out with this procedure
+`CUSTOMERS.risk_rating` (`VARCHAR(10)`, `LOW`/`MEDIUM`/`HIGH`, nullable, reviewed as not PII) was
+added in the order above, against the live stack:
+
+1. Consumers: Bronze and masked-topic allow lists, `silver/columns.py` with
+   `MAY_BE_MISSING_THROUGH` (events of 2026-12-15 and earlier may lack the column), a quality rule
+   (a nullable enum accepts null), staging DDL plus idempotent `ALTER`s (`make warehouse-init`),
+   dbt staging, the SCD2 state (a new rating starts a new version), `dim_customer` and its masked
+   view. Layer 1 reconciliation now picks the capture instance that covers its window.
+2. Source: `make db-init` added the column and `dbo_CUSTOMERS_v2`; the old instance is kept.
+   Debezium switched by itself (no restart), the Schema Registry accepted `CUSTOMERS` version 2
+   under `BACKWARD`, and `make schema-drift` passed on every table.
+3. A customer created with `HIGH` reached Silver, Clean, staging and `gold.dim_customer`
+   (current version, `HIGH`), and `dim_customer_masked`. The same Silver day held events with
+   and without the column. dbt: 121 of 121 passed. Existing customers got no extra versions.
+
+Still open: disabling `dbo_CUSTOMERS` after the rollback window; dropping the allowance date once
+no retained data can deliver old-shape events for it.
 
 ## Consequences
 Task 25 is delivered as detection plus a procedure (`docs/runbook.md`), not as automatic flow.

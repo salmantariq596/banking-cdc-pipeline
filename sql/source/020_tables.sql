@@ -25,15 +25,24 @@ BEGIN
         address          NVARCHAR(500)  NULL,
         created_at       DATETIME2(3)   NOT NULL CONSTRAINT DF_CUSTOMERS_created_at DEFAULT SYSUTCDATETIME(),
         updated_at       DATETIME2(3)   NOT NULL CONSTRAINT DF_CUSTOMERS_updated_at DEFAULT SYSUTCDATETIME(),
+        risk_rating      VARCHAR(10)    NULL,
         CONSTRAINT PK_CUSTOMERS PRIMARY KEY CLUSTERED (customer_id),
         CONSTRAINT UQ_CUSTOMERS_customer_number UNIQUE (customer_number),
         CONSTRAINT CK_CUSTOMERS_email CHECK (email LIKE '%_@_%._%'),
         CONSTRAINT CK_CUSTOMERS_full_name CHECK (LEN(full_name) > 0),
-        CONSTRAINT CK_CUSTOMERS_date_of_birth CHECK (date_of_birth IS NULL OR date_of_birth >= '1900-01-01')
+        CONSTRAINT CK_CUSTOMERS_date_of_birth CHECK (date_of_birth IS NULL OR date_of_birth >= '1900-01-01'),
+        CONSTRAINT CK_CUSTOMERS_risk_rating CHECK (risk_rating IN ('LOW', 'MEDIUM', 'HIGH'))
     );
     -- National IDs are unique when present.
     CREATE UNIQUE INDEX UX_CUSTOMERS_national_id ON dbo.CUSTOMERS (national_id) WHERE national_id IS NOT NULL;
 END
+GO
+
+-- Migration 2026-12-15 (ADR-0021): risk_rating on a database created before it. Same definition
+-- as above. 040_cdc.sql then adds a capture instance that includes it.
+IF COL_LENGTH(N'dbo.CUSTOMERS', N'risk_rating') IS NULL
+    ALTER TABLE dbo.CUSTOMERS ADD risk_rating VARCHAR(10) NULL
+        CONSTRAINT CK_CUSTOMERS_risk_rating CHECK (risk_rating IN ('LOW', 'MEDIUM', 'HIGH'));
 GO
 
 IF OBJECT_ID(N'dbo.ACCOUNTS', N'U') IS NULL

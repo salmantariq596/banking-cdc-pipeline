@@ -16,7 +16,7 @@ except ImportError as error:  # the host has no Spark
     raise unittest.SkipTest("pyspark is not installed") from error
 
 from banking_cdc.silver.cdc_processor import process, spark_session
-from banking_cdc.silver.columns import COLUMNS
+from banking_cdc.silver.columns import COLUMNS, MAY_BE_MISSING_THROUGH
 
 DAY = dt.date(2026, 1, 15)
 COMMITTED_MS = 1_768_471_200_123  # 2026-01-15T10:00:00.123Z
@@ -31,6 +31,17 @@ def transaction(amount: str = "-12.5000", **extra: Any) -> dict[str, Any]:
         "balance_after": "100.0001",
         "transaction_date": COMMITTED_MS,
         "posting_date": (DAY - dt.date(1970, 1, 1)).days,
+        **extra,
+    }
+
+
+def customer(**extra: Any) -> dict[str, Any]:
+    return {
+        **dict.fromkeys(COLUMNS["CUSTOMERS"]),
+        "customer_id": 1,
+        "customer_number": "C1",
+        "created_at": COMMITTED_MS,
+        "updated_at": COMMITTED_MS,
         **extra,
     }
 
@@ -52,13 +63,17 @@ class SilverTest(unittest.TestCase):
         cls.spark.stop()
 
     def run_day(
-        self, values: list[str | None], root: str | None = None
+        self,
+        values: list[str | None],
+        root: str | None = None,
+        table: str = "TRANSACTIONS",
+        day: dt.date = DAY,
     ) -> tuple[dict[str, int], str]:
         root = root or tempfile.mkdtemp()
         rows = [
             Row(
-                table_name="TRANSACTIONS",
-                event_date=DAY,
+                table_name=table,
+                event_date=day,
                 partition=0,
                 offset=offset,
                 kafka_timestamp=dt.datetime(2026, 1, 15, 10, tzinfo=dt.UTC),
@@ -71,7 +86,7 @@ class SilverTest(unittest.TestCase):
             "kafka_timestamp timestamp, value string"
         )
         self.spark.createDataFrame(rows, schema).write.parquet(f"{root}/bronze")
-        return process(self.spark, f"{root}/bronze", f"{root}/silver", DAY), f"{root}/silver"
+        return process(self.spark, f"{root}/bronze", f"{root}/silver", day), f"{root}/silver"
 
     def silver(self, root: str) -> list[Any]:
         path = f"{root}/TRANSACTIONS/event_date={DAY}"
@@ -130,6 +145,25 @@ class SilverTest(unittest.TestCase):
         for name, value in bad.items():
             with self.subTest(name), self.assertRaisesRegex(ValueError, "TRANSACTIONS"):
                 self.run_day([value])
+
+    def test_an_added_column_may_be_missing_only_up_to_its_cutover(self) -> None:
+        cutover = MAY_BE_MISSING_THROUGH["CUSTOMERS"]["risk_rating"]
+        old_shape = event("c", after={k: v for k, v in customer().items() if k != "risk_rating"})
+
+        counts, root = self.run_day([old_shape], table="CUSTOMERS", day=cutover)
+        row = self.spark.read.parquet(f"{root}/CUSTOMERS/event_date={cutover}").first()
+        self.assertEqual(counts["CUSTOMERS"], 1)
+        self.assertIsNone(row["risk_rating"])
+
+        _, root = self.run_day(
+            [event("c", after=customer(risk_rating="HIGH"))], table="CUSTOMERS", day=cutover
+        )
+        row = self.spark.read.parquet(f"{root}/CUSTOMERS/event_date={cutover}").first()
+        self.assertEqual(row["risk_rating"], "HIGH")
+
+        later = cutover + dt.timedelta(days=1)
+        with self.assertRaisesRegex(ValueError, r"missing columns \['risk_rating'\]"):
+            self.run_day([old_shape], table="CUSTOMERS", day=later)
 
     def test_unreadable_amount_fails(self) -> None:
         root = tempfile.mkdtemp()

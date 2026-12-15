@@ -161,7 +161,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 18
-      start_period: 180s
+      start_period: 600s  # joins its group and reads the config/offset topics after a broker recovery (8-9 min seen)
     mem_limit: 1536m
     logging: *default-logging
     networks: [banking]

@@ -20,10 +20,16 @@ cannot be enforced.
    `date_of_birth`: null.
 3. Fail closed: unlisted columns are masked (text) or nulled; a required non-text one stops the app.
 4. A second main class in the `fraud-detection-streams` Maven project, run as its own service.
-5. **Kafka ACLs are not implemented.** They need SASL for every client and an authorizer.
+5. **Kafka ACLs are not implemented on the local broker.** They need SASL for every client and an authorizer.
+   *Amended 2026-12-15:* the AWS reference (ADR-0018) uses MSK with IAM authentication, where
+   access rules are IAM policies, not Kafka ACLs. `terraform/modules/msk` defines them: a
+   masked reader (`banking.masked.*` only, consumer groups `analyst-*`) and an admin reader
+   (every topic, groups `admin-*`), exported as `kafka_masked_reader_policy_arn` and
+   `kafka_admin_reader_policy_arn` for the organisation's analyst and admin roles. Validated
+   with `terraform validate`; never applied (no AWS account). The local stack stays open.
 
 ## Consequences
-- Until ACLs exist, anyone who can reach the broker can also read the unmasked source topics.
+- On the local broker, anyone who can reach it can also read the unmasked source topics.
 - Nothing stops another broker client writing to the masked topics, so do not rely on them as
   masked until ACLs restrict writers. Records already there stay: start those topics afresh then.
 - Format-preserving masks reveal a few characters and are not unique, so do not join on them.
