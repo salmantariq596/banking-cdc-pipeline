@@ -10,6 +10,7 @@ select
     address,
     created_at,
     updated_at,
+    risk_rating,
     source_committed_at as source_timestamp,
     is_deleted,
     deleted_at,

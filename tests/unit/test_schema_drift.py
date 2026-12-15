@@ -42,8 +42,8 @@ def test_no_drift_when_columns_match() -> None:
 
 
 def test_a_new_column_is_reported() -> None:
-    found = schema_drift.drift("CUSTOMERS", [*COLUMNS["CUSTOMERS"], "risk_rating"])
-    assert found == ["CUSTOMERS: new column 'risk_rating' is published but unknown"]
+    found = schema_drift.drift("CUSTOMERS", [*COLUMNS["CUSTOMERS"], "segment"])
+    assert found == ["CUSTOMERS: new column 'segment' is published but unknown"]
 
 
 def test_a_dropped_column_is_reported() -> None:
@@ -62,12 +62,12 @@ def test_every_safe_column_is_a_silver_column() -> None:
 
 def test_check_reports_drift_per_table(monkeypatch: Any) -> None:
     def fake(registry: str, table: str) -> tuple[int, dict[str, Any]]:
-        extra = ["risk_rating"] if table == "CUSTOMERS" else []
+        extra = ["segment"] if table == "CUSTOMERS" else []
         return 2, json.loads(json.dumps(envelope([*COLUMNS[table], *extra])))
 
     monkeypatch.setattr(schema_drift, "latest_schema", fake)
     assert schema_drift.check("http://registry") == [
-        "CUSTOMERS: new column 'risk_rating' is published but unknown"
+        "CUSTOMERS: new column 'segment' is published but unknown"
     ]
 
 

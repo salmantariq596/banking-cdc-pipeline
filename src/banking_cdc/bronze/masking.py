@@ -15,7 +15,10 @@ from collections.abc import Mapping
 # Caller-supplied text (description, reason, the *_reference columns) is left out on purpose:
 # nothing at the source stops a caller typing PII there.
 SAFE_COLUMNS: Mapping[str, frozenset[str]] = {
-    "CUSTOMERS": frozenset({"customer_id", "customer_number", "created_at", "updated_at"}),
+    # risk_rating: a bank-assigned LOW/MEDIUM/HIGH class, reviewed as not PII (ADR-0021)
+    "CUSTOMERS": frozenset(
+        {"customer_id", "customer_number", "created_at", "updated_at", "risk_rating"}
+    ),
     "ACCOUNTS": frozenset(
         [
             "account_id",

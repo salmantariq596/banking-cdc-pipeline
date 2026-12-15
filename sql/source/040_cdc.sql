@@ -50,6 +50,31 @@ BEGIN
 END
 GO
 
+-- A column added after CDC was enabled (risk_rating, ADR-0021) is not in the existing capture
+-- instance: SQL Server never changes one. Add a second instance that includes it; Debezium switches
+-- to it by itself. The old instance is kept for rollback and disabled later by hand (runbook).
+-- One-off for this column: the next added column needs its own block with a new instance name
+-- (dbo_CUSTOMERS_v3), after dbo_CUSTOMERS has been disabled (SQL Server allows two per table).
+IF COL_LENGTH(N'dbo.CUSTOMERS', N'risk_rating') IS NOT NULL
+   AND NOT EXISTS (
+       SELECT 1
+       FROM cdc.captured_columns AS cc
+       JOIN cdc.change_tables AS ct ON ct.object_id = cc.object_id
+       WHERE ct.source_object_id = OBJECT_ID(N'dbo.CUSTOMERS') AND cc.column_name = N'risk_rating'
+   )
+BEGIN
+    IF (SELECT COUNT(*) FROM cdc.change_tables WHERE source_object_id = OBJECT_ID(N'dbo.CUSTOMERS')) >= 2
+        THROW 50093, 'dbo.CUSTOMERS already has two capture instances; disable the oldest first (runbook).', 1;
+    PRINT 'Adding capture instance dbo_CUSTOMERS_v2 with risk_rating';
+    EXEC sys.sp_cdc_enable_table
+        @source_schema = N'dbo',
+        @source_name = N'CUSTOMERS',
+        @capture_instance = N'dbo_CUSTOMERS_v2',
+        @role_name = N'cdc_reader',
+        @supports_net_changes = 0;
+END
+GO
+
 -- Keep change rows for 7 days (value in minutes).
 EXEC sys.sp_cdc_change_job @job_type = N'cleanup', @retention = 10080;
 GO

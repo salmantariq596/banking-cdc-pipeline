@@ -6,12 +6,26 @@ versioning: [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- `make setup` on Windows: the virtualenv path is chosen by OS, so a fresh clone no longer calls
+  `.venv/bin/python` before `.venv/Scripts` exists.
+- Kafka Connect healthcheck allows 10 minutes to start: after a broker recovery it needed 8-9.
+- Layer 1 reconciliation reads the CDC capture instance that covers the window, so it keeps working
+  when a table has a second instance or the first one is disabled.
 - `data_quality_report_age_seconds` measures the latest verdict written for any day, not the newest date.
 - Kafka and Schema Registry healthchecks allow 15 and 10 minutes to start: after an unclean stop the broker
   recovers every partition first, and `make up` gave up before it finished.
 - Kafka broker memory limit raised from 1536m to 2g after two OOM kills (heap is 1g, plus off-heap and the KRaft controller).
 
 ### Added
+- `CUSTOMERS.risk_rating` (LOW, MEDIUM, HIGH; not PII) end to end, as the first run of the gated
+  schema-change procedure (Task 25, ADR-0021): source column and second capture instance, Bronze
+  and masked-topic allow lists, Silver with a date-scoped allowance for events without it, quality
+  rule, staging, `dim_customer` (a new rating starts a new SCD2 version). Run `make warehouse-init`,
+  then `make db-init`. An existing stack migrated after 2026-12-15 must first set its migration
+  day in `MAY_BE_MISSING_THROUGH` (`silver/columns.py`).
+- `make benchmark-1m`: the warehouse benchmark on a ~1M-row scratch copy, built and dropped (Task 26).
+- MSK IAM policies for analysts (masked topics only) and administrators (every topic) in the
+  Terraform reference (Task 8 access rules, ADR-0008 amendment).
 - Alertmanager routing Prometheus alerts to Slack, and a StatsD exporter for Airflow metrics (Task 28).
 - `pipeline-exporter`, recording and alert rules, Data Quality and Logs dashboards, opt-in Loki and
   Promtail (`make up-logging`), JSON logs in the Java apps (Task 28), ADR-0019 amendment.

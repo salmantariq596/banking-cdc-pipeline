@@ -9,6 +9,7 @@ import argparse
 import json
 import logging
 import os
+import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,24 @@ from banking_cdc.reconciliation.rec_alerting import alert, handlers_from_env
 LOG = logging.getLogger(__name__)
 TOPIC_PREFIX = "banking.BankingDB.dbo."
 _OPERATIONS = {1: "d", 2: "c", 4: "u"}  # 3 is the before image of an update
+_INSTANCE = re.compile(r"dbo_[A-Z]+(_v[0-9]+)?")
+
+
+def capture_instance(instances: list[tuple[str, datetime | None]], start: datetime) -> str:
+    """The capture instance to read for a window starting at ``start``.
+
+    A table has two instances while a new column is rolled out (ADR-0021); both capture every
+    change while they exist. Take the newest one that already existed at ``start``, or the oldest
+    if none did (the coverage check then reports the window as not reconcilable).
+    """
+    if not instances:
+        raise RuntimeError("the table has no CDC capture instance")
+    ordered = sorted(instances, key=lambda i: i[1] or datetime.max.replace(tzinfo=UTC))
+    covering = [name for name, since in ordered if since is not None and since <= start]
+    name = covering[-1] if covering else ordered[0][0]
+    if not _INSTANCE.fullmatch(name):
+        raise RuntimeError(f"unexpected capture instance name {name!r}")
+    return name
 
 
 def read_source(
@@ -46,23 +65,32 @@ def read_source(
     """Changes committed in the window, and whether the window can be reconciled."""
     key_column, has_money = TABLES[table]
     money = ", ct.amount, ct.currency" if has_money else ""
-    # Identifiers come from the TABLES constant; values are parameters.
-    query = (
-        f"SELECT ct.__$start_lsn, ct.__$seqval, ct.__$operation, ct.{key_column}{money} "  # noqa: S608
-        f"FROM cdc.dbo_{table}_CT AS ct "
-        "JOIN cdc.lsn_time_mapping AS m ON m.start_lsn = ct.__$start_lsn "
-        "WHERE ct.__$operation IN (1, 2, 4) AND m.tran_end_time >= %s AND m.tran_end_time < %s"
-    )
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT sys.fn_cdc_map_lsn_to_time(start_lsn), "
+            "SELECT capture_instance, sys.fn_cdc_map_lsn_to_time(start_lsn), "
             "(SELECT MAX(tran_end_time) FROM cdc.lsn_time_mapping) "
-            "FROM cdc.change_tables WHERE capture_instance = %s",
-            (f"dbo_{table}",),
+            # by name, not OBJECT_ID: the reconciler login may not see the table's metadata
+            "FROM cdc.change_tables WHERE capture_instance = %s "
+            "OR capture_instance LIKE %s ESCAPE '!'",
+            (f"dbo_{table}", f"dbo!_{table}!_v%"),
         )
-        row = cursor.fetchone()
         # SQL Server runs in UTC, so its commit times are naive UTC.
-        first, last = (t.replace(tzinfo=UTC) if t else None for t in row or (None, None))
+        rows = [
+            (name, since.replace(tzinfo=UTC) if since else None, latest)
+            for name, since, latest in cursor.fetchall()
+        ]
+        instance = capture_instance([(name, since) for name, since, _ in rows], start)
+        first = next(since for name, since, _ in rows if name == instance)
+        last = rows[0][2].replace(tzinfo=UTC) if rows[0][2] else None
+        # Identifiers come from the TABLES constant and the checked instance name; values are
+        # parameters.
+        query = (
+            f"SELECT ct.__$start_lsn, ct.__$seqval, ct.__$operation, ct.{key_column}{money} "  # noqa: S608
+            f"FROM cdc.{instance}_CT AS ct "
+            "JOIN cdc.lsn_time_mapping AS m ON m.start_lsn = ct.__$start_lsn "
+            "WHERE ct.__$operation IN (1, 2, 4) "
+            "AND m.tran_end_time >= %s AND m.tran_end_time < %s"
+        )
         cursor.execute(query, (start.replace(tzinfo=None), end.replace(tzinfo=None)))
         changes = [
             Change(

@@ -25,7 +25,9 @@ final class MaskingTopology {
     static final List<String> TABLES = List.of("CUSTOMERS", "ACCOUNTS");
 
     private static final Map<String, Set<String>> SAFE = Map.of(
-            "CUSTOMERS", Set.of("customer_id", "customer_number", "created_at", "updated_at"),
+            // risk_rating: LOW/MEDIUM/HIGH, reviewed as not PII (ADR-0021); same list as Bronze
+            "CUSTOMERS", Set.of("customer_id", "customer_number", "created_at", "updated_at",
+                    "risk_rating"),
             "ACCOUNTS", Set.of("account_id", "customer_id", "account_type", "currency",
                     "current_balance", "credit_limit", "status", "opened_at", "updated_at"));
 

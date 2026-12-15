@@ -10,6 +10,7 @@ select
     {{ apply_pii_mask('phone_masked') }} as phone_masked,
     {{ apply_pii_mask('national_id_hash') }} as national_id_hash,
     {{ apply_pii_mask('address_masked') }} as address_masked,
+    risk_rating,  -- not PII (ADR-0021)
     effective_start_date,
     effective_end_date,
     is_current,

@@ -9,7 +9,8 @@ export MSYS_NO_PATHCONV := 1
 .DEFAULT_GOAL := help
 
 PYTHON ?= $(if $(shell command -v py 2>/dev/null),py -3.12,python3)
-VENV_BIN := $(if $(wildcard .venv/Scripts),.venv/Scripts,.venv/bin)
+# by OS, not by what exists: on a fresh clone .venv is created inside `make setup` itself
+VENV_BIN := $(if $(filter Windows_NT,$(OS)),.venv/Scripts,.venv/bin)
 COMPOSE := docker compose --env-file .env -f infra/docker/docker-compose.yml
 CONNECTOR := banking-sqlserver-connector
 TPS ?= 100
@@ -19,7 +20,7 @@ WORKERS ?= 8
 .PHONY: help setup lint format typecheck test test-integration check env-check \
         up up-monitoring down clean logs status restart-service db-init seed simulate \
         connector-deploy connector-status bronze stage dbt warehouse-init test-pii test-warehouse airflow terraform-validate reconcile reconcile-l1 \
-        fraud fraud-alerts masking silver quality test-spark schema-drift benchmark up-logging
+        fraud fraud-alerts masking silver quality test-spark schema-drift benchmark benchmark-1m up-logging
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "} {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -154,6 +155,12 @@ schema-drift: env-check ## Compare published CDC columns with the pipeline's col
 
 benchmark: env-check ## Query plans and timings on the warehouse (tests/performance/benchmark_queries.sql)
 	$(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < tests/performance/benchmark_queries.sql
+
+benchmark-1m: env-check ## The benchmark on a ~1M-row scratch copy of the fact (built, measured, dropped)
+	status=0; cat tests/performance/build_1m.sql tests/performance/benchmark_queries.sql \
+	  | $(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' || status=$$?; \
+	$(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < tests/performance/drop_1m.sql; \
+	exit $$status
 
 test-pii: env-check ## Check role grants and PII access logging (needs a built warehouse)
 	$(COMPOSE) exec -T postgres sh -c 'psql -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < tests/warehouse/pii_access.sql

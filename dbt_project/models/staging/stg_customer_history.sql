@@ -7,6 +7,7 @@ select
     phone_number,
     national_id,
     address,
+    risk_rating,
     created_at,
     cdc_op,
     source_commit_lsn,

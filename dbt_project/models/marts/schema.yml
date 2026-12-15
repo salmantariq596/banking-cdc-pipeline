@@ -14,6 +14,12 @@ models:
         data_tests: [not_null]
       - name: is_current
         data_tests: [not_null]
+      - name: risk_rating
+        description: Bank-assigned risk class (added 2026-12-15, ADR-0021); null before it was set.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [LOW, MEDIUM, HIGH]
 
   - name: dim_date
     columns:

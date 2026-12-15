@@ -10,6 +10,7 @@ with ordered as (
         phone_number,
         national_id,
         address,
+        risk_rating,
         source_commit_lsn,
         source_change_lsn,
         source_event_serial_no,
@@ -18,7 +19,9 @@ with ordered as (
         cdc_op,
         is_deleted,
         deleted_at,
-        jsonb_build_array(full_name, email, phone_number, national_id, address, is_deleted) as state,
+        jsonb_build_array(
+            full_name, email, phone_number, national_id, address, risk_rating, is_deleted
+        ) as state,
         row_number() over (
             partition by customer_id
             order by source_commit_lsn, coalesce(source_change_lsn, ''), coalesce(source_event_serial_no, 0)
@@ -39,6 +42,7 @@ ranked as (
         phone_number,
         national_id,
         address,
+        risk_rating,
         source_commit_lsn,
         source_change_lsn,
         source_event_serial_no,
@@ -70,6 +74,7 @@ compared as (
         phone_number,
         national_id,
         address,
+        risk_rating,
         source_commit_lsn,
         source_change_lsn,
         source_event_serial_no,
@@ -94,6 +99,7 @@ changes as (
         phone_number,
         national_id,
         address,
+        risk_rating,
         source_commit_lsn,
         source_change_lsn,
         source_event_serial_no,
@@ -119,6 +125,7 @@ select
     phone_number,
     national_id,
     address,
+    risk_rating,
     source_commit_lsn,
     source_change_lsn,
     source_event_serial_no,

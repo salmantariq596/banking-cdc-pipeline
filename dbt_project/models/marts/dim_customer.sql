@@ -17,6 +17,7 @@ select
     phone_number as phone_masked,
     national_id as national_id_hash,
     address as address_masked,
+    risk_rating,
     effective_start_date,
     effective_end_date,
     is_current,
