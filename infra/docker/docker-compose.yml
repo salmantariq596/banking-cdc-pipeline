@@ -168,7 +168,7 @@ services:
 
   # Warehouse. Bootstrap SQL (schemas, roles) runs once on first start of an empty volume.
   postgres:
-    image: postgres:17.12
+    image: postgres:19.0
     container_name: banking-postgres
     # An init process reaps orphans (a timed-out pg_isready), which PostgreSQL as PID 1 takes for a crash.
     init: true
