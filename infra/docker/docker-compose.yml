@@ -506,7 +506,7 @@ services:
     networks: [banking]
 
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.1
     container_name: banking-alertmanager
     profiles: [monitoring]
     entrypoint: ["/bin/sh", "/etc/alertmanager/entrypoint.sh"]
