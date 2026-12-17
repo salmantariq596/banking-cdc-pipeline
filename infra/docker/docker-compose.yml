@@ -468,7 +468,7 @@ services:
   # Log search (Task 28), started with `make up-logging`: Loki stores, Promtail ships container
   # stdout, Grafana queries. Opt-in because on a slow laptop disk it starved the Kafka broker.
   loki:
-    image: grafana/loki:3.3.2
+    image: grafana/loki:3.7.11
     container_name: banking-loki
     profiles: [logging]
     command: ["-config.file=/etc/loki/loki.yml"]
