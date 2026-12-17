@@ -480,7 +480,7 @@ services:
     networks: [banking]
 
   promtail:
-    image: grafana/promtail:3.3.2
+    image: grafana/promtail:3.6.8
     container_name: banking-promtail
     profiles: [logging]
     command: ["-config.file=/etc/promtail/promtail.yml"]
